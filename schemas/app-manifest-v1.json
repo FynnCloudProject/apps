@@ -332,6 +332,7 @@
           "media:capture",
           "notifications:send",
           "presence:write",
+          "push:voip",
           "realtime:push",
           "rtc:rooms",
           "user:read",
@@ -339,7 +340,7 @@
         ]
       },
       "uniqueItems": true,
-      "description": "List of system scopes requested by the app. `groups:read` allows backend resolution of group memberships via app-secret auth; `users:events` is required to receive `user.*` / `group.*` webhook events; `files:all:read` is required to receive `file.*` events; `media:capture` is required for microphone, camera, or screen capture via the host media relay; `presence:write` allows updating the signed-in user's Core availability mode and status message (`PUT /api/user/status`); `rtc:rooms` allows minting namespaced LiveKit SFU room tokens; `realtime:push` allows publishing real-time events to the app's frames through the host event stream (`POST /api/apps/realtime/publish`)."
+      "description": "List of system scopes requested by the app. `groups:read` allows backend resolution of group memberships via app-secret auth; `users:events` is required to receive `user.*` / `group.*` webhook events; `files:all:read` is required to receive `file.*` events; `media:capture` is required for microphone, camera, or screen capture via the host media relay; `presence:write` allows updating the signed-in user's Core availability mode and status message (`PUT /api/user/status`); `push:voip` allows native iOS clients of this app to register PushKit VoIP tokens and receive incoming call VoIP pushes; `rtc:rooms` allows minting namespaced LiveKit SFU room tokens; `realtime:push` allows publishing real-time events to the app's frames through the host event stream (`POST /api/apps/realtime/publish`)."
     },
     "events": {
       "oneOf": [
@@ -603,6 +604,33 @@
             "maxLength": 512
           },
           "description": "Allowed OAuth2 callback URIs (custom native URI schemes like `fynncloud-talk://auth`, `https://...`, or `http://127.0.0.1/...` loopback URIs)."
+        }
+      },
+      "additionalProperties": false
+    },
+    "push": {
+      "type": "object",
+      "description": "Zero-knowledge push notification relay configuration for native mobile and desktop companion apps.",
+      "required": [
+        "gateways"
+      ],
+      "properties": {
+        "gateways": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512
+          },
+          "description": "Allowed HTTPS push relay URLs (e.g. `https://push.fynncloud.ch/v1/push`) that native clients of this app may register."
+        },
+        "voip": {
+          "type": "boolean",
+          "default": false,
+          "description": "Allow native iOS clients of this app to register PushKit VoIP tokens (`apns-voip`). Requires the `push:voip` and `notifications:send` permissions."
         }
       },
       "additionalProperties": false

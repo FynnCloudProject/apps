@@ -34,6 +34,7 @@
     "files:all:write",
     "users:events",
     "notifications:send",
+    "push:voip",
     "realtime:push",
     "media:capture",
     "rtc:rooms"
@@ -42,6 +43,12 @@
     "redirect_uris": [
       "fynncloud-talk://auth"
     ]
+  },
+  "push": {
+    "gateways": [
+      "https://push.fynncloud.ch/v1/push"
+    ],
+    "voip": true
   },
   "events": [
     "user.created",
