@@ -34,7 +34,6 @@
     "files:all:write",
     "users:events",
     "notifications:send",
-    "push:voip",
     "realtime:push",
     "media:capture",
     "rtc:rooms"
@@ -75,7 +74,7 @@
     ]
   },
   "deploy": {
-    "image": "ghcr.io/fynncloudproject/app-talk:1.0.11",
+    "image": "ghcr.io/fynncloudproject/app-talk:1.0.11@sha256:974888614236d1271259cb5e0e3545f4dab238dd0770861fa3d61adf9e886580",
     "port": 8080,
     "architectures": [
       "amd64",
@@ -92,4 +91,3 @@
     }
   }
 }
-
