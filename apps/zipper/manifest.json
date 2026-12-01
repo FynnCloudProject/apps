@@ -31,7 +31,7 @@
     ]
   },
   "deploy": {
-    "image": "ghcr.io/fynncloudproject/app-zipper:1.0.3",
+    "image": "ghcr.io/fynncloudproject/app-zipper:1.0.3@sha256:0c1d0327144d377d51a4743fe0ca5839b6188f89860466e16a0e590890dbb5ce",
     "port": 8080,
     "architectures": [
       "amd64",

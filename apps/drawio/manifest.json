@@ -52,7 +52,7 @@
     ]
   },
   "deploy": {
-    "image": "ghcr.io/fynncloudproject/app-drawio:1.0.1",
+    "image": "ghcr.io/fynncloudproject/app-drawio:1.0.1@sha256:40653d2d7113080403c98d235ab09c8bbcfaa491ca23f5acbd360e5f7857ebe6",
     "port": 8080,
     "architectures": [
       "amd64",

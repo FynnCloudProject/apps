@@ -16,7 +16,7 @@
     "files:all:write"
   ],
   "deploy": {
-    "image": "ghcr.io/fynncloudproject/app-webdav:1.0.1",
+    "image": "ghcr.io/fynncloudproject/app-webdav:1.0.1@sha256:75257fc6c906637c1d4ea6dd88275978d14c6a65cb390387c79b149516c3825e",
     "port": 8080,
     "architectures": [
       "amd64",
