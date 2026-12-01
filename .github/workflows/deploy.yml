@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -23,7 +23,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Full history: the catalog derives each app's earlier releases from git history
           fetch-depth: 0
 
       - uses: actions/setup-node@v4
@@ -36,10 +35,20 @@ jobs:
           npm ci
           npm --prefix storefront ci
 
+      - name: Auto-pin unpinned image digests
+        # TODO: Remove --skip-unresolved once app-calendar:1.0.0 and app-demo:1.0.0 are pushed to GHCR
+        run: |
+          node scripts/pin-digests.js --skip-unresolved
+          if ! git diff --quiet -- 'apps/*/manifest.json'; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add 'apps/*/manifest.json'
+            git commit -m "chore: pin image digests [skip ci]"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
+
       - name: Build Catalog & Storefront
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        # TODO: Remove --allow-unresolved-digest once app-calendar:1.0.0, app-demo:1.0.0, and app-zipper:1.0.3 are pushed to GHCR
+        # TODO: Remove --allow-unresolved-digest once app-calendar:1.0.0 and app-demo:1.0.0 are pushed to GHCR
         run: node scripts/build-catalog.js --allow-unresolved-digest && npm --prefix storefront run build
 
       - name: Setup Pages

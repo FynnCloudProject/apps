@@ -332,7 +332,6 @@
           "media:capture",
           "notifications:send",
           "presence:write",
-          "push:voip",
           "realtime:push",
           "rtc:rooms",
           "user:read",
@@ -340,7 +339,7 @@
         ]
       },
       "uniqueItems": true,
-      "description": "List of system scopes requested by the app. `groups:read` allows backend resolution of group memberships via app-secret auth; `users:events` is required to receive `user.*` / `group.*` webhook events; `files:all:read` is required to receive `file.*` events; `media:capture` is required for microphone, camera, or screen capture via the host media relay; `presence:write` allows updating the signed-in user's Core availability mode and status message (`PUT /api/user/status`); `push:voip` allows native iOS clients of this app to register PushKit VoIP tokens and receive incoming call VoIP pushes; `rtc:rooms` allows minting namespaced LiveKit SFU room tokens; `realtime:push` allows publishing real-time events to the app's frames through the host event stream (`POST /api/apps/realtime/publish`)."
+      "description": "List of system scopes requested by the app. `groups:read` allows backend resolution of group memberships via app-secret auth; `users:events` is required to receive `user.*` / `group.*` webhook events; `files:all:read` is required to receive `file.*` events; `media:capture` is required for microphone, camera, or screen capture via the host media relay; `presence:write` allows updating the signed-in user's Core availability mode and status message (`PUT /api/user/status`); `rtc:rooms` allows minting namespaced LiveKit SFU room tokens (and combined with `notifications:send`, permits native iOS PushKit VoIP registration); `realtime:push` allows publishing real-time events to the app's frames through the host event stream (`POST /api/apps/realtime/publish`)."
     },
     "events": {
       "oneOf": [
@@ -630,7 +629,7 @@
         "voip": {
           "type": "boolean",
           "default": false,
-          "description": "Allow native iOS clients of this app to register PushKit VoIP tokens (`apns-voip`). Requires the `push:voip` and `notifications:send` permissions."
+          "description": "Allow native iOS clients of this app to register PushKit VoIP tokens (`apns-voip`). Requires the `notifications:send` and `rtc:rooms` permissions."
         }
       },
       "additionalProperties": false

@@ -1,11 +1,4 @@
-/**
- * Resolves and verifies the immutable sha256 digest for an image reference using the
- * standard OCI / Docker Registry v2 API (anonymously, matching how FynnCloud pulls apps).
- * Supports GHCR (ghcr.io), Docker Hub (docker.io), Quay, and self-hosted registries.
- *
- * Throws an Error with a clear reason if the image cannot be found, is private/unauthorized,
- * or the registry request fails.
- */
+import crypto from "node:crypto";
 
 const ACCEPT_HEADERS = [
   "application/vnd.oci.image.index.v1+json",
@@ -15,29 +8,53 @@ const ACCEPT_HEADERS = [
 ].join(", ");
 
 const RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
+const MAX_MANIFEST_BYTES = 10 * 1024 * 1024;
+const SHA256_DIGEST_RE = /^sha256:[a-f0-9]{64}$/;
 
-function parseImageRef(imageRef) {
+export class DigestIntegrityError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "DigestIntegrityError";
+  }
+}
+
+export function isValidSha256Digest(digest) {
+  return typeof digest === "string" && SHA256_DIGEST_RE.test(digest.trim().toLowerCase());
+}
+
+export function stripDigest(imageRef) {
+  if (typeof imageRef !== "string") return "";
+  const trimmed = imageRef.trim();
+  const atIdx = trimmed.indexOf("@");
+  return atIdx === -1 ? trimmed : trimmed.substring(0, atIdx);
+}
+
+export function parseImageRef(imageRef) {
   let registry = "registry-1.docker.io";
   let namePart = imageRef.trim();
+  let tag = null;
+  let digest = null;
   let reference = "latest";
   let alreadyPinned = false;
 
   const atIdx = namePart.indexOf("@");
   if (atIdx !== -1) {
-    reference = namePart.substring(atIdx + 1);
+    digest = namePart.substring(atIdx + 1).trim().toLowerCase();
+    reference = digest;
     namePart = namePart.substring(0, atIdx);
     alreadyPinned = true;
-    // Strip optional :tag from namePart when both tag and digest are present (repo:tag@sha256:...)
     const colonIdx = namePart.lastIndexOf(":");
     const slashIdx = namePart.lastIndexOf("/");
     if (colonIdx > slashIdx) {
+      tag = namePart.substring(colonIdx + 1);
       namePart = namePart.substring(0, colonIdx);
     }
   } else {
     const colonIdx = namePart.lastIndexOf(":");
     const slashIdx = namePart.lastIndexOf("/");
     if (colonIdx > slashIdx) {
-      reference = namePart.substring(colonIdx + 1);
+      tag = namePart.substring(colonIdx + 1);
+      reference = tag;
       namePart = namePart.substring(0, colonIdx);
     }
   }
@@ -59,14 +76,14 @@ function parseImageRef(imageRef) {
     }
   }
 
-  return { registry, repo, reference, alreadyPinned };
+  return { registry, repo, tag, digest, reference, alreadyPinned };
 }
 
-async function fetchManifest(manifestUrl, repo, timeoutMs) {
+async function fetchManifestGet(manifestUrl, repo, timeoutMs) {
   const headers = { Accept: ACCEPT_HEADERS };
 
   let res = await fetch(manifestUrl, {
-    method: "HEAD",
+    method: "GET",
     headers,
     signal: AbortSignal.timeout(timeoutMs)
   });
@@ -84,15 +101,13 @@ async function fetchManifest(manifestUrl, repo, timeoutMs) {
         if (scopeMatch) authUrl.searchParams.set("scope", scopeMatch[1]);
         else authUrl.searchParams.set("scope", `repository:${repo}:pull`);
 
-        // Request an anonymous pull token so we verify the image is publicly pullable
-        // without relying on CI credentials.
         const tokenRes = await fetch(authUrl.toString(), {
           signal: AbortSignal.timeout(timeoutMs)
         });
 
         if (!tokenRes.ok) {
           throw new Error(
-            `Registry token request failed (HTTP ${tokenRes.status}) — image may be private or non-existent`
+            `Registry token request failed (HTTP ${tokenRes.status}): image may be private or non-existent`
           );
         }
 
@@ -104,7 +119,7 @@ async function fetchManifest(manifestUrl, repo, timeoutMs) {
 
         headers["Authorization"] = `Bearer ${token}`;
         res = await fetch(manifestUrl, {
-          method: "HEAD",
+          method: "GET",
           headers,
           signal: AbortSignal.timeout(timeoutMs)
         });
@@ -112,31 +127,84 @@ async function fetchManifest(manifestUrl, repo, timeoutMs) {
     }
   }
 
-  if (res.status === 405) {
-    res = await fetch(manifestUrl, {
-      method: "GET",
-      headers,
-      signal: AbortSignal.timeout(timeoutMs)
-    });
-  }
-
   return res;
 }
 
-export async function resolveImageDigest(imageRef, options = {}) {
-  const { timeoutMs = 15000, retries = 1 } = options;
-
-  if (!imageRef || typeof imageRef !== "string") {
-    throw new Error("Invalid image reference");
+function validateAndInspectManifest(rawBytes) {
+  let parsed;
+  try {
+    parsed = JSON.parse(rawBytes.toString("utf8"));
+  } catch (err) {
+    throw new DigestIntegrityError(`Registry returned non-JSON manifest payload: ${err.message}`);
   }
 
-  const { registry, repo, reference, alreadyPinned } = parseImageRef(imageRef);
-  const manifestUrl = `https://${registry}/v2/${repo}/manifests/${reference}`;
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new DigestIntegrityError("Registry returned an invalid manifest object");
+  }
 
+  if (parsed.schemaVersion !== 2) {
+    throw new DigestIntegrityError(
+      `Unsupported OCI/Docker manifest schemaVersion: ${String(parsed.schemaVersion)}`
+    );
+  }
+
+  if (Array.isArray(parsed.manifests)) {
+    if (parsed.manifests.length === 0) {
+      throw new DigestIntegrityError("Image index contains no manifests");
+    }
+
+    const archSet = new Set();
+    for (const entry of parsed.manifests) {
+      if (!entry || !isValidSha256Digest(entry.digest)) {
+        throw new DigestIntegrityError(
+          `Image index entry is missing a valid sha256 digest: ${JSON.stringify(entry?.digest)}`
+        );
+      }
+      const platform = entry.platform;
+      if (
+        platform &&
+        platform.os === "linux" &&
+        typeof platform.architecture === "string" &&
+        platform.architecture !== "" &&
+        platform.architecture !== "unknown"
+      ) {
+        const arch = platform.variant
+          ? `${platform.architecture}/${platform.variant}`
+          : platform.architecture;
+        archSet.add(arch);
+      }
+    }
+
+    return { architectures: Array.from(archSet).sort() };
+  }
+
+  if (parsed.config && Array.isArray(parsed.layers)) {
+    if (!isValidSha256Digest(parsed.config.digest)) {
+      throw new DigestIntegrityError("Image manifest config is missing a valid sha256 digest");
+    }
+    if (parsed.layers.length === 0) {
+      throw new DigestIntegrityError("Image manifest contains no layers");
+    }
+    for (const layer of parsed.layers) {
+      if (!layer || !isValidSha256Digest(layer.digest)) {
+        throw new DigestIntegrityError("Image manifest layer is missing a valid sha256 digest");
+      }
+    }
+    return { architectures: null };
+  }
+
+  throw new DigestIntegrityError(
+    "Registry payload is neither a valid OCI/Docker image index nor an image manifest"
+  );
+}
+
+async function fetchAndHashManifest(registry, repo, reference, { timeoutMs, retries }) {
+  const manifestUrl = `https://${registry}/v2/${repo}/manifests/${reference}`;
   let lastError = null;
+
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      const res = await fetchManifest(manifestUrl, repo, timeoutMs);
+      const res = await fetchManifestGet(manifestUrl, repo, timeoutMs);
 
       if (!res.ok) {
         if (RETRYABLE_STATUSES.has(res.status) && attempt < retries) {
@@ -145,39 +213,56 @@ export async function resolveImageDigest(imageRef, options = {}) {
         }
         if (res.status === 401 || res.status === 403) {
           throw new Error(
-            `Registry denied anonymous pull (HTTP ${res.status}) — ensure the image exists and is public`
+            `Registry denied anonymous pull (HTTP ${res.status}): ensure the image exists and is public`
           );
         }
         if (res.status === 404) {
-          throw new Error(`Image or tag not found in registry (HTTP 404)`);
+          throw new Error(`Image, tag, or digest "${reference}" not found in registry (HTTP 404)`);
         }
         throw new Error(`Registry returned HTTP ${res.status} ${res.statusText}`.trim());
       }
 
-      const headerDigest = res.headers.get("docker-content-digest");
-      if (alreadyPinned) {
-        if (headerDigest && headerDigest !== reference) {
-          throw new Error(
-            `Pinned digest mismatch: manifest specifies ${reference}, registry returned ${headerDigest}`
+      const contentLengthHeader = res.headers.get("content-length");
+      if (contentLengthHeader && Number(contentLengthHeader) > MAX_MANIFEST_BYTES) {
+        throw new DigestIntegrityError(
+          `Registry manifest exceeds ${MAX_MANIFEST_BYTES} byte limit`
+        );
+      }
+
+      const rawBytes = Buffer.from(await res.arrayBuffer());
+      if (rawBytes.length === 0) {
+        throw new DigestIntegrityError("Registry returned an empty manifest body");
+      }
+      if (rawBytes.length > MAX_MANIFEST_BYTES) {
+        throw new DigestIntegrityError(
+          `Registry manifest exceeds ${MAX_MANIFEST_BYTES} byte limit`
+        );
+      }
+
+      const computedDigest = `sha256:${crypto.createHash("sha256").update(rawBytes).digest("hex")}`;
+
+      const rawHeaderDigest = res.headers.get("docker-content-digest")?.trim().toLowerCase() || null;
+      if (rawHeaderDigest) {
+        if (!isValidSha256Digest(rawHeaderDigest)) {
+          throw new DigestIntegrityError(
+            `Registry returned unsupported docker-content-digest algorithm: "${rawHeaderDigest}"`
           );
         }
-        return {
-          pinnedImage: imageRef,
-          digest: headerDigest || reference,
-          alreadyPinned: true
-        };
+        if (rawHeaderDigest !== computedDigest) {
+          throw new DigestIntegrityError(
+            `Registry digest mismatch: docker-content-digest header (${rawHeaderDigest}) ` +
+              `does not match SHA-256 of manifest bytes (${computedDigest})`
+          );
+        }
       }
 
-      if (!headerDigest) {
-        throw new Error("Registry response did not include a docker-content-digest header");
-      }
+      const { architectures } = validateAndInspectManifest(rawBytes);
 
-      return {
-        pinnedImage: `${imageRef}@${headerDigest}`,
-        digest: headerDigest,
-        alreadyPinned: false
-      };
+      return { digest: computedDigest, architectures };
     } catch (err) {
+      if (err instanceof DigestIntegrityError) {
+        throw err;
+      }
       lastError = err;
       const isRetryableNetworkErr =
         err?.name === "TimeoutError" ||
@@ -191,5 +276,75 @@ export async function resolveImageDigest(imageRef, options = {}) {
     }
   }
 
-  throw lastError || new Error(`Failed to resolve image digest for "${imageRef}"`);
+  throw lastError || new Error(`Failed to fetch manifest for "${repo}@${reference}"`);
+}
+
+export async function resolveImageDigest(imageRef, options = {}) {
+  const {
+    timeoutMs = 15000,
+    retries = 1,
+    expectedArchitectures = null,
+    checkTagDrift = false
+  } = options;
+
+  if (!imageRef || typeof imageRef !== "string") {
+    throw new Error("Invalid image reference");
+  }
+
+  const parsed = parseImageRef(imageRef);
+  const { registry, repo, tag, alreadyPinned } = parsed;
+
+  if (alreadyPinned && !isValidSha256Digest(parsed.digest)) {
+    throw new DigestIntegrityError(
+      `Pinned image "${imageRef}" uses an invalid or unsupported digest (only sha256 is supported)`
+    );
+  }
+
+  const targetDigest = alreadyPinned ? parsed.digest : null;
+  const fetchRef = targetDigest || parsed.reference;
+
+  const result = await fetchAndHashManifest(registry, repo, fetchRef, { timeoutMs, retries });
+
+  if (targetDigest && result.digest !== targetDigest) {
+    throw new DigestIntegrityError(
+      `Digest mismatch for "${imageRef}": expected ${targetDigest}, actual SHA-256 is ${result.digest}`
+    );
+  }
+
+  if (
+    Array.isArray(expectedArchitectures) &&
+    expectedArchitectures.length > 0 &&
+    Array.isArray(result.architectures)
+  ) {
+    const missing = expectedArchitectures.filter((arch) => !result.architectures.includes(arch));
+    if (missing.length > 0) {
+      throw new DigestIntegrityError(
+        `Image "${imageRef}" is missing declared architecture(s): ${missing.join(", ")} ` +
+          `(found: ${result.architectures.join(", ") || "none"})`
+      );
+    }
+  }
+
+  let tagDrifted = false;
+  let tagDigest = null;
+  if (checkTagDrift && targetDigest && tag) {
+    try {
+      const tagRes = await fetchAndHashManifest(registry, repo, tag, { timeoutMs, retries: 0 });
+      tagDigest = tagRes.digest;
+      if (tagRes.digest !== targetDigest) {
+        tagDrifted = true;
+      }
+    } catch {}
+  }
+
+  const pinnedImage = `${stripDigest(imageRef)}@${result.digest}`;
+
+  return {
+    pinnedImage,
+    digest: result.digest,
+    alreadyPinned,
+    architectures: result.architectures,
+    tagDrifted,
+    tagDigest
+  };
 }

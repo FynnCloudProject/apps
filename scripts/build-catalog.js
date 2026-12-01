@@ -1,6 +1,11 @@
 import { execFileSync, execSync } from "node:child_process";
 import semver from "semver";
-import { resolveImageDigest } from "./resolve-image-digest.js";
+import {
+  DigestIntegrityError,
+  parseImageRef,
+  resolveImageDigest,
+  stripDigest
+} from "./resolve-image-digest.js";
 import { imageSize } from "image-size";
 import Ajv2020 from "ajv/dist/2020.js";
 import fs from "node:fs";
@@ -17,21 +22,29 @@ const isDryRun = process.argv.includes("--dry-run");
 const allowUnresolvedDigest = process.argv.includes("--allow-unresolved-digest");
 const requireDigest = !allowUnresolvedDigest;
 
-// Files an app may publish to the catalog. Everything else in an app folder (Dockerfile, server
-// code, package.json, OS junk, ...) is source for the container image and is never published.
 const HERO_CANDIDATES = ["hero.webp", "hero.png", "hero.jpg", "hero.jpeg"];
 const GALLERY_DIR = "gallery";
 const GALLERY_EXTENSIONS = new Set([".png", ".jpg", ".jpeg", ".webp"]);
 const MAX_GALLERY_IMAGES = 10;
-// Upper bound on older releases listed per app in the catalog (newest first).
-const MAX_VERSIONS_PER_APP = 25;
 
-// Relative paths (per app id) that get copied into dist/apps/<id>/
 const publishedAssets = new Map();
+const publishedManifests = new Map();
 
 console.log("Building FynnCloud App Store Catalog...");
 
-// Read Schema
+function getBaseBranch() {
+  const baseBranch = process.env.GITHUB_BASE_REF
+    ? `origin/${process.env.GITHUB_BASE_REF}`
+    : (process.env.CHECK_BASE_REF || null);
+  if (!baseBranch) return null;
+  try {
+    execSync(`git rev-parse --verify ${baseBranch}`, { stdio: "ignore" });
+    return baseBranch;
+  } catch {
+    return null;
+  }
+}
+
 const schemaPath = path.join(SCHEMAS_DIR, "app-manifest-v1.json");
 const schema = JSON.parse(fs.readFileSync(schemaPath, "utf8"));
 const ajv = new Ajv2020({ allErrors: true });
@@ -67,19 +80,9 @@ const catalog = {
   apps: []
 };
 
-
 function validateVersionImmutability(appId, manifest) {
-  const baseBranch = process.env.GITHUB_BASE_REF
-    ? `origin/${process.env.GITHUB_BASE_REF}`
-    : (process.env.CHECK_BASE_REF || null);
-
+  const baseBranch = getBaseBranch();
   if (!baseBranch) return;
-
-  try {
-    execSync(`git rev-parse --verify ${baseBranch}`, { stdio: "ignore" });
-  } catch {
-    return;
-  }
 
   let baseManifestRaw;
   try {
@@ -88,7 +91,7 @@ function validateVersionImmutability(appId, manifest) {
       stdio: ["pipe", "pipe", "ignore"]
     });
   } catch {
-    return; // Brand new app
+    return;
   }
 
   let baseManifest;
@@ -98,8 +101,6 @@ function validateVersionImmutability(appId, manifest) {
     return;
   }
 
-  // Documentation and asset updates (README.md, icon.svg, hero, gallery) can be updated without bumping version.
-  // Only changes to manifest.json require a version bump.
   let manifestDiff = "";
   try {
     manifestDiff = execSync(`git diff --name-only ${baseBranch} -- apps/${appId}/manifest.json`, {
@@ -202,14 +203,7 @@ function git(args) {
 
 let warnedShallow = false;
 
-/**
- * Derives an app's earlier releases from git history, so maintainers only ever edit manifest.json in place.
- * Every distinct `version` that appeared in apps/<id>/manifest.json becomes a release. For each version the
- * newest commit's manifest wins (a fix-up commit before the bump supersedes a draft), and `released_at` is
- * the date of the oldest commit that carried that version.
- * Returns Map<version, { manifest, released_at }> (empty outside a git checkout).
- */
-function collectReleaseHistory(appId) {
+function findVersionReleaseDate(appId, version) {
   const rel = `apps/${appId}/manifest.json`;
   let commits;
   try {
@@ -225,39 +219,22 @@ function collectReleaseHistory(appId) {
         return { sha, date };
       });
   } catch {
-    return new Map();
+    return null;
   }
 
-  const releases = new Map();
+  let releasedAt = null;
   for (const { sha, date } of commits) {
-    // newest -> oldest
     let old;
     try {
       old = JSON.parse(git(["show", `${sha}:./${rel}`]));
     } catch {
       continue;
     }
-    if (!semver.valid(old?.version)) continue;
-    const existing = releases.get(old.version);
-    if (existing) {
-      existing.released_at = date;
-    } else {
-      releases.set(old.version, { manifest: old, released_at: date });
+    if (old?.version === version) {
+      releasedAt = date;
     }
   }
-  return releases;
-}
-
-/** Resolves an image digest for an older release. Never fails the build: old images may be gone. */
-async function tryResolveDigest(image) {
-  if (!image) return { image, digest: null };
-  try {
-    const res = await resolveImageDigest(image, { githubToken: process.env.GITHUB_TOKEN });
-    if (res?.digest) return { image: res.pinnedImage, digest: res.digest };
-  } catch {
-    // fall through
-  }
-  return { image, digest: null };
+  return releasedAt;
 }
 
 function validateMonochromeSvg(svgPath, appId) {
@@ -267,7 +244,6 @@ function validateMonochromeSvg(svgPath, appId) {
     throw new Error(`[error] App "${appId}": "icon.svg" is not a valid SVG file.`);
   }
 
-  // Reject gradients, filters, patterns, or embedded raster images
   if (/<(linearGradient|radialGradient|filter|pattern|image)\b/i.test(content)) {
     throw new Error(
       `[error] App "${appId}": "icon.svg" contains gradients, filters, or embedded images. ` +
@@ -275,7 +251,6 @@ function validateMonochromeSvg(svgPath, appId) {
     );
   }
 
-  // Reject multiple distinct color fills or strokes
   const colorMatches = content.match(/(?:fill|stroke)\s*=\s*["']([^"']+)["']/gi) || [];
   const uniqueColors = new Set();
   for (const match of colorMatches) {
@@ -293,10 +268,6 @@ function validateMonochromeSvg(svgPath, appId) {
   }
 }
 
-/**
- * Collects the app's gallery images (gallery/ directory, sorted by name unless manifest.gallery
- * gives an explicit order). Returns [{ file, width, height }].
- */
 function collectGallery(appPath, appId, manifest) {
   const galleryPath = path.join(appPath, GALLERY_DIR);
   if (!fs.existsSync(galleryPath)) {
@@ -357,7 +328,6 @@ for (const appId of appFolders) {
 
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
 
-  // Ajv 2020-12 Schema Validation
   const isValid = validateManifest(manifest);
   if (!isValid) {
     console.error("[error] Schema validation errors for " + appId + ":", validateManifest.errors);
@@ -369,24 +339,18 @@ for (const appId of appFolders) {
     throw new Error("Schema validation failed for " + appId);
   }
 
-  // Check ID matches folder
   if (manifest.id !== appId) {
     throw new Error(`[error] App ID mismatch: folder is "${appId}" but manifest.id is "${manifest.id}"`);
   }
 
-  // Check ID regex
   const idRegex = /^[a-z0-9]+(-[a-z0-9]+)*$/;
   if (!idRegex.test(manifest.id)) {
     throw new Error(`[error] Invalid app ID "${manifest.id}". Must match kebab-case: ${idRegex}`);
   }
 
-  // Check version immutability against base branch
   validateVersionImmutability(appId, manifest);
-
-  // Check that manifest compatibility lower bound is at least the SDK version used
   validateAppSdkCompatibility(appId, appPath, manifest);
 
-  // Check Docker Image reference policy (disallow :latest, require explicit tag or digest)
   const imageCandidates = [
     { key: "deploy.image", value: manifest.deploy?.image },
     { key: "image", value: manifest.image }
@@ -401,7 +365,6 @@ for (const appId of appFolders) {
       throw new Error(`[error] App "${appId}": "${key}" must be a non-empty string`);
     }
 
-    // Strictly disallow :latest tag
     if (/:latest($|@)/.test(value)) {
       throw new Error(
         `[error] App "${appId}": ${key} ("${value}") cannot use :latest. ` +
@@ -409,7 +372,6 @@ for (const appId of appFolders) {
       );
     }
 
-    // Untagged images default to :latest in Docker, which is disallowed
     const lastSlash = value.lastIndexOf("/");
     const repoAndTag = lastSlash === -1 ? value : value.substring(lastSlash + 1);
     if (!repoAndTag.includes(":") && !repoAndTag.includes("@")) {
@@ -420,7 +382,6 @@ for (const appId of appFolders) {
     }
   }
 
-  // Auto-scan Icon & Readme files by convention
   const rasterIcons = ["icon.png", "icon.jpg", "icon.jpeg", "icon.webp"].filter(f => fs.existsSync(path.join(appPath, f)));
   if (rasterIcons.length > 0) {
     throw new Error(
@@ -440,7 +401,6 @@ for (const appId of appFolders) {
   const iconUrl = `/apps/${appId}/icon.svg`;
   const hasReadme = fs.existsSync(path.join(appPath, "README.md"));
 
-  // Auto-scan Hero image by convention (16:9 .webp, .png, or .jpg)
   const heroFile = HERO_CANDIDATES.find(f => fs.existsSync(path.join(appPath, f))) || null;
 
   let heroDimensions = null;
@@ -471,13 +431,11 @@ for (const appId of appFolders) {
 
   const heroUrl = heroFile ? `/apps/${appId}/${heroFile}` : null;
 
-  // Gallery images by convention (gallery/*.png|jpg|jpeg|webp)
   const gallery = collectGallery(appPath, appId, manifest);
   if (gallery.length > 0) {
     console.log(`     Validated ${gallery.length} gallery image${gallery.length === 1 ? "" : "s"}`);
   }
 
-  // Allowlist of files this app publishes
   publishedAssets.set(appId, [
     "manifest.json",
     "icon.svg",
@@ -486,52 +444,77 @@ for (const appId of appFolders) {
     ...gallery.map((g) => `${GALLERY_DIR}/${g.file}`)
   ]);
 
-  // Resolve & verify immutable image digest from container registry (fails by default if unpullable)
   const targetImage = manifest.deploy?.image || manifest.image;
+  const baseImage = stripDigest(targetImage);
+  const parsedTarget = parseImageRef(targetImage);
+  const expectedArchitectures = manifest.deploy?.architectures || null;
+
   let resolvedImage = targetImage;
   let resolvedDigest = null;
 
-  try {
-    const res = await resolveImageDigest(targetImage);
-
-    if (res?.digest) {
+  if (parsedTarget.alreadyPinned) {
+    try {
+      const res = await resolveImageDigest(targetImage, {
+        expectedArchitectures,
+        checkTagDrift: true
+      });
       resolvedImage = res.pinnedImage;
       resolvedDigest = res.digest;
-      console.log(
-        `     ${res.alreadyPinned ? "Verified pinned digest" : "Resolved immutable digest"}: ${res.digest.substring(0, 19)}...`
+      console.log(`     Verified pinned ${res.digest.substring(0, 19)}...`);
+
+      if (res.tagDrifted) {
+        const driftMsg =
+          `Tag drift for "${appId}@${manifest.version}": "${baseImage}" now points to ` +
+          `${res.tagDigest} on the registry, but manifest.json is pinned to ${res.digest}.`;
+        if (getBaseBranch()) {
+          throw new DigestIntegrityError(driftMsg);
+        }
+        console.warn(`     [warn] ${driftMsg}`);
+      }
+    } catch (err) {
+      if (err instanceof DigestIntegrityError || requireDigest) {
+        throw new Error(
+          `[error] App "${appId}": Failed to verify pinned image "${targetImage}": ${err.message}`
+        );
+      }
+      resolvedImage = targetImage;
+      resolvedDigest = parsedTarget.digest;
+      console.warn(
+        `     [warn] Could not reach registry to re-verify pinned digest for "${appId}@${manifest.version}" ` +
+          `(${err.message}); keeping committed pin ${parsedTarget.digest.substring(0, 19)}...`
       );
-    } else {
-      throw new Error(`Registry did not return a digest for "${targetImage}"`);
     }
-  } catch (err) {
-    if (requireDigest) {
-      throw new Error(
-        `[error] App "${appId}": Could not pull/pin image "${targetImage}" (${err.message}). ` +
-        `Make sure the image has been pushed to the container registry and is publicly accessible. ` +
-        `(Pass --allow-unresolved-digest to skip this check during offline local runs.)`
-      );
+  } else {
+    try {
+      const res = await resolveImageDigest(targetImage, { expectedArchitectures });
+      resolvedImage = res.pinnedImage;
+      resolvedDigest = res.digest;
+      console.log(`     Verified ${res.digest.substring(0, 19)}... (unpinned in manifest.json)`);
+    } catch (err) {
+      if (err instanceof DigestIntegrityError || requireDigest) {
+        throw new Error(
+          `[error] App "${appId}": Could not verify image "${targetImage}" (${err.message}). ` +
+            `Make sure the image has been pushed to the container registry and is publicly accessible. ` +
+            `(Pass --allow-unresolved-digest to skip this check during offline local runs.)`
+        );
+      }
+      console.warn(`     [warn] Registry digest lookup failed for ${targetImage} (keeping tag): ${err.message}`);
     }
-    console.warn(`     [warn] Registry digest lookup failed for ${targetImage} (keeping tag): ${err.message}`);
   }
 
-  // Release list: the working-tree manifest is the current release; earlier versions come from git history.
-  const history = collectReleaseHistory(appId);
-  const buildManifestPayload = (rawManifest, pinnedImage, digest) => {
-    const copy = { ...rawManifest };
-    delete copy.image;
-    if (copy.deploy) {
-      copy.deploy = { ...copy.deploy, image: pinnedImage };
-    } else if (pinnedImage) {
-      copy.deploy = { image: pinnedImage };
-    }
-    if (digest) {
-      copy.digest = digest;
-    }
-    return copy;
-  };
+  const currentManifest = { ...manifest };
+  delete currentManifest.image;
+  if (currentManifest.deploy) {
+    currentManifest.deploy = { ...currentManifest.deploy, image: resolvedImage };
+  } else if (resolvedImage) {
+    currentManifest.deploy = { image: resolvedImage };
+  }
+  if (resolvedDigest) {
+    currentManifest.digest = resolvedDigest;
+  }
 
-  const currentManifest = buildManifestPayload(manifest, resolvedImage, resolvedDigest);
-  const releasedAt = history.get(manifest.version)?.released_at || null;
+  publishedManifests.set(appId, currentManifest);
+  const releasedAt = findVersionReleaseDate(appId, manifest.version);
 
   const appEntry = {
     id: manifest.id,
@@ -565,35 +548,32 @@ for (const featuredId of catalog.featured) {
 }
 
 if (!isDryRun) {
-  // Ensure dist directories exist, and clean only apps and schemas (preserving compiled storefront)
   fs.mkdirSync(DIST_DIR, { recursive: true });
   fs.rmSync(path.join(DIST_DIR, "apps"), { recursive: true, force: true });
   fs.rmSync(path.join(DIST_DIR, "schemas"), { recursive: true, force: true });
   fs.mkdirSync(path.join(DIST_DIR, "schemas"), { recursive: true });
   fs.mkdirSync(path.join(DIST_DIR, "apps"), { recursive: true });
 
-  // Write catalog index
   fs.writeFileSync(path.join(DIST_DIR, "index.json"), JSON.stringify(catalog, null, 2));
-
-  // Copy Schema
   fs.copyFileSync(schemaPath, path.join(DIST_DIR, "schemas", "app-manifest-v1.json"));
 
-  // Copy only allowlisted app assets (manifest, icon, README, hero, gallery images)
   for (const [appId, relPaths] of publishedAssets) {
     const srcDir = path.join(APPS_DIR, appId);
     const destDir = path.join(DIST_DIR, "apps", appId);
     for (const rel of relPaths) {
       const dest = path.join(destDir, rel);
       fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.copyFileSync(path.join(srcDir, rel), dest);
+      if (rel === "manifest.json" && publishedManifests.has(appId)) {
+        fs.writeFileSync(dest, JSON.stringify(publishedManifests.get(appId), null, 2) + "\n");
+      } else {
+        fs.copyFileSync(path.join(srcDir, rel), dest);
+      }
     }
   }
 
-  // Prevent Jekyll from ignoring files on GitHub Pages
   fs.writeFileSync(path.join(DIST_DIR, ".nojekyll"), "");
 
   console.log(`\nGenerated dist/index.json with ${catalog.total_apps} apps.`);
 } else {
   console.log(`\nValidation successful for ${catalog.total_apps} apps (Dry Run).`);
 }
-
