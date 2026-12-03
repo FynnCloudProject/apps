@@ -53,7 +53,7 @@ const currentSize = computed(() => sizeConfig[props.size] ?? sizeConfig.header)
       currentSize.image,
       forceWhite
         ? 'text-white'
-        : 'text-primary-600 dark:text-primary-400'
+        : 'text-black dark:text-white'
     ]"
   >
     <svg
@@ -75,8 +75,7 @@ const currentSize = computed(() => sizeConfig[props.size] ?? sizeConfig.header)
       viewBox="0 0 359 114"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      class="w-auto h-full max-h-full max-w-full object-contain select-none shrink-0"
-      :class="forceWhite ? 'text-white' : 'text-indigo-600 dark:text-indigo-400'"
+      class="w-auto h-full max-h-full max-w-full object-contain select-none shrink-0 text-[#2679ff]"
       role="img"
       aria-label="Apps"
     >
