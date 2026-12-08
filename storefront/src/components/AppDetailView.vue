@@ -105,15 +105,15 @@ const hasUpdate = computed(() => {
 
 const hasWebUi = computed(() => {
   const ui = props.app?.manifest?.ui
-  if (ui === false) return false
-  if (typeof ui === 'object' && ui !== null && ui.launcher === false) return false
+  if (!ui) return false
+  if (ui.app_switcher === false) return false
   return true
 })
 
 const appTypeLabel = computed(() => {
   const ui = props.app?.manifest?.ui
-  if (ui === false) return 'Background service'
-  if (typeof ui === 'object' && ui !== null && ui.launcher === false) return 'File editor'
+  if (!ui) return 'Background service'
+  if (ui.app_switcher === false) return 'File editor'
   return 'Web application'
 })
 
@@ -132,7 +132,7 @@ const latestReleaseDate = computed(() => {
 })
 
 const architecturesLabel = computed(() => {
-  const archs = props.app?.manifest?.deploy?.architectures
+  const archs = props.app?.manifest?.runtime?.architectures
   if (Array.isArray(archs) && archs.length > 0) {
     return archs.join(', ')
   }
@@ -140,7 +140,7 @@ const architecturesLabel = computed(() => {
 })
 
 const resourcesLabel = computed(() => {
-  const res = props.app?.manifest?.deploy?.resources
+  const res = props.app?.manifest?.runtime?.resources
   if (!res) return null
   const parts: string[] = []
   if (res.memory) parts.push(res.memory)
@@ -149,11 +149,7 @@ const resourcesLabel = computed(() => {
 })
 
 const storageLabel = computed(() => {
-  const hasDb = Boolean(props.app?.manifest?.database)
-  const hasStorage = Boolean(props.app?.manifest?.storage)
-  if (hasDb && hasStorage) return 'PostgreSQL · Volume'
-  if (hasDb) return 'PostgreSQL'
-  if (hasStorage) return 'Persistent volume'
+  if (props.app?.manifest?.runtime?.database === true) return 'PostgreSQL'
   return null
 })
 
@@ -167,15 +163,8 @@ const isCompatible = computed<boolean | null>(() => {
 
 const fileActions = computed(() => props.app?.manifest?.hooks?.file_actions || [])
 const newFileHooks = computed(() => props.app?.manifest?.hooks?.new_file || [])
-const sidebarItems = computed(() => {
-  const ui = props.app?.manifest?.ui
-  if (typeof ui === 'object' && ui !== null && Array.isArray(ui.sidebar)) {
-    return ui.sidebar
-  }
-  return []
-})
 const companionApps = computed(() => {
-  const list = props.app?.manifest?.compatibility?.apps
+  const list = props.app?.manifest?.integrations
   return Array.isArray(list) ? list : []
 })
 const publicPaths = computed<string[]>(() => {
@@ -229,19 +218,10 @@ const integrationItems = computed(() => {
     })
   }
 
-  if (sidebarItems.value.length > 0) {
-    items.push({
-      key: 'sidebar-nav',
-      title: 'Sidebar navigation',
-      description: sidebarItems.value.map((s: any) => s.label).join(' · '),
-      tags: [`${sidebarItems.value.length} ${sidebarItems.value.length === 1 ? 'item' : 'items'}`]
-    })
-  }
-
   for (const comp of companionApps.value) {
     items.push({
-      key: `comp-${comp.id}`,
-      title: `Connects with ${formatAppId(comp.id)}`,
+      key: `comp-${comp.app}`,
+      title: `Connects with ${formatAppId(comp.app)}`,
       description: `${comp.optional === false ? 'Required' : 'Optional'} · ${comp.access === 'write' ? 'Read & write' : 'Read'}`,
       tags: [comp.version]
     })
@@ -370,6 +350,14 @@ const permissionDescriptions: Record<string, { label: string; detail: string }> 
     label: 'Modify selected files',
     detail: 'Save changes back to files you open or create with this app'
   },
+  'files:attachments': {
+    label: 'App attachments',
+    detail: 'Upload, view, and delete hidden attachments managed by this app'
+  },
+  'files:grants': {
+    label: 'Context file sharing',
+    detail: 'Share files with rooms or groups managed by this app'
+  },
   'user:read': {
     label: 'User profile',
     detail: 'Read your display name, username, and basic profile info'
@@ -421,7 +409,7 @@ const visiblePermissions = computed(() => {
   return formattedPermissions.value.slice(0, 4)
 })
 
-const containerImage = computed(() => props.app?.manifest?.deploy?.image || props.app?.image || null)
+const containerImage = computed(() => props.app?.manifest?.runtime?.image || props.app?.image || null)
 
 const parsedImage = computed(() => {
   const raw = containerImage.value

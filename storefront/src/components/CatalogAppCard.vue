@@ -32,15 +32,15 @@ const hasUpdate = computed(() => {
 
 const hasWebUi = computed(() => {
   const ui = props.app?.manifest?.ui
-  if (ui === false) return false
-  if (typeof ui === 'object' && ui !== null && ui.launcher === false) return false
+  if (!ui) return false
+  if (ui.app_switcher === false) return false
   return true
 })
 
 const appTypeLabel = computed(() => {
   const ui = props.app?.manifest?.ui
-  if (ui === false) return 'Background service'
-  if (typeof ui === 'object' && ui !== null && ui.launcher === false) return 'File editor'
+  if (!ui) return 'Background service'
+  if (ui.app_switcher === false) return 'File editor'
   return 'Web application'
 })
 
