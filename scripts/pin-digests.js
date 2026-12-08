@@ -44,15 +44,14 @@ for (const appId of selectedApps) {
   if (!fs.existsSync(manifestPath)) continue;
 
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-  const usesDeployImage = typeof manifest.deploy?.image === "string";
-  const targetImage = usesDeployImage ? manifest.deploy.image : manifest.image;
-  if (!targetImage) {
-    throw new Error(`App "${appId}": missing deploy.image`);
+  const targetImage = manifest.runtime?.image;
+  if (typeof targetImage !== "string" || !targetImage.trim()) {
+    throw new Error(`App "${appId}": missing runtime.image`);
   }
 
   const parsed = parseImageRef(targetImage);
   const label = `${manifest.id}@${manifest.version}`;
-  const expectedArchitectures = manifest.deploy?.architectures || null;
+  const expectedArchitectures = manifest.runtime?.architectures || null;
 
   if (parsed.alreadyPinned) {
     try {
@@ -82,11 +81,7 @@ for (const appId of selectedApps) {
 
   try {
     const res = await resolveImageDigest(targetImage, { expectedArchitectures });
-    if (usesDeployImage) {
-      manifest.deploy.image = res.pinnedImage;
-    } else {
-      manifest.image = res.pinnedImage;
-    }
+    manifest.runtime.image = res.pinnedImage;
     fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
     pinned++;
     console.log(

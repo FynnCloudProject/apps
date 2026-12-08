@@ -1,20 +1,28 @@
 {
   "$schema": "https://apps.fynncloud.ch/schemas/app-manifest-v1.json",
+  "manifest_version": 1,
   "id": "zipper",
   "name": "Zipper",
   "version": "1.0.3",
   "description": "Create standard ZIP archives from single or multiple files directly from your context menu",
   "author": "FynnCloud",
-  "icon": "lucide:file-archive",
   "category": "utilities",
-  "ui": false,
+  "icon": "lucide:file-archive",
   "compatibility": {
     "fynncloud": ">=1.0.0 <2.0.0"
   },
-  "permissions": [
-    "files:selected:read",
-    "files:selected:write"
-  ],
+  "runtime": {
+    "image": "ghcr.io/fynncloudproject/app-zipper:1.0.3@sha256:0c1d0327144d377d51a4743fe0ca5839b6188f89860466e16a0e590890dbb5ce",
+    "port": 8080,
+    "architectures": [
+      "amd64",
+      "arm64"
+    ],
+    "resources": {
+      "memory": "128MB",
+      "cpu": 0.5
+    }
+  },
   "hooks": {
     "file_actions": [
       {
@@ -30,16 +38,8 @@
       }
     ]
   },
-  "deploy": {
-    "image": "ghcr.io/fynncloudproject/app-zipper:1.0.3@sha256:0c1d0327144d377d51a4743fe0ca5839b6188f89860466e16a0e590890dbb5ce",
-    "port": 8080,
-    "architectures": [
-      "amd64",
-      "arm64"
-    ],
-    "resources": {
-      "memory": "128MB",
-      "cpu": 0.5
-    }
-  }
+  "permissions": [
+    "files:selected:read",
+    "files:selected:write"
+  ]
 }

@@ -1,22 +1,18 @@
 {
   "$schema": "https://apps.fynncloud.ch/schemas/app-manifest-v1.json",
+  "manifest_version": 1,
   "id": "webdav",
   "name": "WebDAV",
-  "version": "1.0.3",
+  "version": "1.0.1",
   "description": "Access your FynnCloud files as a network drive from macOS Finder, Windows Explorer, and WebDAV clients",
   "author": "FynnCloud",
-  "icon": "heroicons:folder-arrow-down-solid",
   "category": "utilities",
-  "ui": false,
+  "icon": "heroicons:folder-arrow-down-solid",
   "compatibility": {
     "fynncloud": ">=1.0.0 <2.0.0"
   },
-  "permissions": [
-    "files:all:read",
-    "files:all:write"
-  ],
-  "deploy": {
-    "image": "ghcr.io/fynncloudproject/app-webdav:1.0.3@sha256:73219749262549cf57e4dea959b77e03963955ed43af38c6a8fab85d45068a47",
+  "runtime": {
+    "image": "ghcr.io/fynncloudproject/app-webdav:1.0.1@sha256:75257fc6c906637c1d4ea6dd88275978d14c6a65cb390387c79b149516c3825e",
     "port": 8080,
     "architectures": [
       "amd64",
@@ -27,6 +23,10 @@
       "cpu": 0.5
     }
   },
+  "permissions": [
+    "files:all:read",
+    "files:all:write"
+  ],
   "gateway": {
     "public_paths": [
       "/"

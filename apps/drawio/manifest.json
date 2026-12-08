@@ -1,25 +1,32 @@
 {
   "$schema": "https://apps.fynncloud.ch/schemas/app-manifest-v1.json",
+  "manifest_version": 1,
   "id": "drawio",
   "name": "draw.io",
   "version": "1.0.1",
   "description": "Create and edit flowcharts, software architecture, wireframes, network diagrams, and UML schematics",
   "author": "FynnCloud",
-  "icon": "simple-icons:diagramsdotnet",
   "category": "productivity",
-  "ui": {
-    "launcher": false,
-    "entrypoint": "/"
-  },
+  "icon": "simple-icons:diagramsdotnet",
   "compatibility": {
     "fynncloud": ">=1.0.0 <2.0.0"
   },
-  "permissions": [
-    "files:selected:read",
-    "files:selected:write",
-    "user:read",
-    "notifications:send"
-  ],
+  "runtime": {
+    "image": "ghcr.io/fynncloudproject/app-drawio:1.0.1@sha256:40653d2d7113080403c98d235ab09c8bbcfaa491ca23f5acbd360e5f7857ebe6",
+    "port": 8080,
+    "architectures": [
+      "amd64",
+      "arm64"
+    ],
+    "resources": {
+      "memory": "256MB",
+      "cpu": 0.5
+    }
+  },
+  "ui": {
+    "app_switcher": false,
+    "entrypoint": "/"
+  },
   "hooks": {
     "file_actions": [
       {
@@ -51,16 +58,10 @@
       }
     ]
   },
-  "deploy": {
-    "image": "ghcr.io/fynncloudproject/app-drawio:1.0.1@sha256:40653d2d7113080403c98d235ab09c8bbcfaa491ca23f5acbd360e5f7857ebe6",
-    "port": 8080,
-    "architectures": [
-      "amd64",
-      "arm64"
-    ],
-    "resources": {
-      "memory": "256MB",
-      "cpu": 0.5
-    }
-  }
+  "permissions": [
+    "files:selected:read",
+    "files:selected:write",
+    "user:read",
+    "notifications:send"
+  ]
 }

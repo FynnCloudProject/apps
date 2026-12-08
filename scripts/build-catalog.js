@@ -351,35 +351,25 @@ for (const appId of appFolders) {
   validateVersionImmutability(appId, manifest);
   validateAppSdkCompatibility(appId, appPath, manifest);
 
-  const imageCandidates = [
-    { key: "deploy.image", value: manifest.deploy?.image },
-    { key: "image", value: manifest.image }
-  ].filter((item) => item.value !== undefined && item.value !== null);
-
-  if (imageCandidates.length === 0) {
-    throw new Error(`[error] App "${appId}": manifest must specify a container image in "deploy.image"`);
+  const targetImage = manifest.runtime?.image;
+  if (typeof targetImage !== "string" || targetImage.trim() === "") {
+    throw new Error(`[error] App "${appId}": manifest must specify a container image in "runtime.image"`);
   }
 
-  for (const { key, value } of imageCandidates) {
-    if (typeof value !== "string" || value.trim() === "") {
-      throw new Error(`[error] App "${appId}": "${key}" must be a non-empty string`);
-    }
+  if (/:latest($|@)/.test(targetImage)) {
+    throw new Error(
+      `[error] App "${appId}": runtime.image ("${targetImage}") cannot use :latest. ` +
+      `Catalog apps must specify an immutable version tag (e.g. ":${manifest.version}") or sha256 digest.`
+    );
+  }
 
-    if (/:latest($|@)/.test(value)) {
-      throw new Error(
-        `[error] App "${appId}": ${key} ("${value}") cannot use :latest. ` +
-        `Catalog apps must specify an immutable version tag (e.g. ":${manifest.version}") or sha256 digest.`
-      );
-    }
-
-    const lastSlash = value.lastIndexOf("/");
-    const repoAndTag = lastSlash === -1 ? value : value.substring(lastSlash + 1);
-    if (!repoAndTag.includes(":") && !repoAndTag.includes("@")) {
-      throw new Error(
-        `[error] App "${appId}": ${key} ("${value}") is missing an explicit version tag or digest. ` +
-        `Untagged images default to :latest, which is disallowed.`
-      );
-    }
+  const lastSlash = targetImage.lastIndexOf("/");
+  const repoAndTag = lastSlash === -1 ? targetImage : targetImage.substring(lastSlash + 1);
+  if (!repoAndTag.includes(":") && !repoAndTag.includes("@")) {
+    throw new Error(
+      `[error] App "${appId}": runtime.image ("${targetImage}") is missing an explicit version tag or digest. ` +
+      `Untagged images default to :latest, which is disallowed.`
+    );
   }
 
   const rasterIcons = ["icon.png", "icon.jpg", "icon.jpeg", "icon.webp"].filter(f => fs.existsSync(path.join(appPath, f)));
@@ -444,10 +434,9 @@ for (const appId of appFolders) {
     ...gallery.map((g) => `${GALLERY_DIR}/${g.file}`)
   ]);
 
-  const targetImage = manifest.deploy?.image || manifest.image;
   const baseImage = stripDigest(targetImage);
   const parsedTarget = parseImageRef(targetImage);
-  const expectedArchitectures = manifest.deploy?.architectures || null;
+  const expectedArchitectures = manifest.runtime?.architectures || null;
 
   let resolvedImage = targetImage;
   let resolvedDigest = null;
@@ -502,16 +491,10 @@ for (const appId of appFolders) {
     }
   }
 
-  const currentManifest = { ...manifest };
-  delete currentManifest.image;
-  if (currentManifest.deploy) {
-    currentManifest.deploy = { ...currentManifest.deploy, image: resolvedImage };
-  } else if (resolvedImage) {
-    currentManifest.deploy = { image: resolvedImage };
-  }
-  if (resolvedDigest) {
-    currentManifest.digest = resolvedDigest;
-  }
+  const currentManifest = {
+    ...manifest,
+    runtime: { ...manifest.runtime, image: resolvedImage }
+  };
 
   publishedManifests.set(appId, currentManifest);
   const releasedAt = findVersionReleaseDate(appId, manifest.version);
@@ -530,6 +513,9 @@ for (const appId of appFolders) {
     hero_dimensions: heroDimensions,
     gallery: gallery.map((g) => `/apps/${appId}/${GALLERY_DIR}/${g.file}`),
     readme_url: hasReadme ? `/apps/${appId}/README.md` : null,
+    image: resolvedImage,
+    digest: resolvedDigest,
+    compatibility: manifest.compatibility || null,
     manifest: currentManifest
   };
 

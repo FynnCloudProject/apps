@@ -1,5 +1,6 @@
 {
   "$schema": "https://apps.fynncloud.ch/schemas/app-manifest-v1.json",
+  "manifest_version": 1,
   "id": "my-app",
   "name": "My App Name",
   "version": "1.0.0",
@@ -7,27 +8,10 @@
   "author": "Your Name / Organization",
   "category": "productivity",
   "icon": "heroicons:cube-solid",
-  "ui": {
-    "launcher": true,
-    "sidebar": [
-      {
-        "id": "my-app-dashboard",
-        "label": "Dashboard",
-        "icon": "heroicons:squares-2x2-solid",
-        "position": "top_nav",
-        "target": "/"
-      }
-    ]
-  },
-  "database": false,
-  "storage": false,
-  "permissions": [
-    "files:all:read"
-  ],
   "compatibility": {
     "fynncloud": ">=1.0.0 <2.0.0"
   },
-  "deploy": {
+  "runtime": {
     "image": "ghcr.io/yourorg/my-app:1.0.0",
     "port": 8080,
     "architectures": [
@@ -37,6 +21,15 @@
     "resources": {
       "memory": "256MB",
       "cpu": 0.5
-    }
-  }
+    },
+    "healthcheck_path": "/health",
+    "database": false
+  },
+  "ui": {
+    "app_switcher": true,
+    "entrypoint": "/"
+  },
+  "permissions": [
+    "user:read"
+  ]
 }

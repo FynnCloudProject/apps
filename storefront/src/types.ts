@@ -31,7 +31,6 @@ export interface CatalogApp {
   versions?: CatalogAppRelease[]
   permissions?: string[]
   hooks?: {
-    sidebar?: any[]
     file_actions?: any[]
     new_file?: any[]
   }

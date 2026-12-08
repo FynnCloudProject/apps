@@ -9,7 +9,6 @@
  */
 
 export type BridgeTheme = 'dark' | 'light';
-export type BridgeSidebarMode = 'rail' | 'integrated';
 export type BridgeToastType = 'info' | 'success' | 'warning' | 'error';
 export type BridgePresenceMode = 'auto' | 'online' | 'busy' | 'dnd' | 'away' | 'offline';
 export type BridgePresenceStatus = 'online' | 'busy' | 'dnd' | 'away' | 'offline';
@@ -61,7 +60,6 @@ export interface BridgeContext {
     /** FynnCloud version of the host. */
     version?: string | null;
     subroute?: string;
-    sidebarMode?: BridgeSidebarMode;
     readOnly?: boolean;
     /** Whether this frame holds a realtime stream slot (false when hidden/non-leader or over browser stream cap). */
     realtimeStream?: boolean;
@@ -73,7 +71,7 @@ export interface BridgeContext {
     /** Whether the host browser tab is currently hidden. */
     hostHidden?: boolean;
     user: BridgeUser | null;
-    /** Compatible target apps declared in this app's `compatibility.apps` manifest field. */
+    /** Compatible target apps declared in this app's `integrations` manifest field. */
     integrations?: BridgeAppIntegration[];
     fileAction: Record<string, any> | null;
     fileId: string | null;
@@ -222,7 +220,6 @@ export class FynnCloudBridge {
         locale: 'en',
         token: null,
         subroute: '',
-        sidebarMode: 'integrated',
         readOnly: false,
         realtimeStream: true,
         hostRealtime: false,
@@ -337,17 +334,6 @@ export class FynnCloudBridge {
                     this.context.locale = data.payload.locale;
                     this.emit('localeChange', data.payload);
                 }
-                break;
-
-            case 'fynncloud:sidebarModeChange':
-                if (data.payload?.sidebarMode === 'rail' || data.payload?.sidebarMode === 'integrated') {
-                    this.context.sidebarMode = data.payload.sidebarMode;
-                    this.emit('sidebarModeChange', data.payload);
-                }
-                break;
-
-            case 'fynncloud:sidebarAction':
-                this.emit('sidebarAction', data.payload);
                 break;
 
             case 'fynncloud:sessionAction':
@@ -538,7 +524,7 @@ export class FynnCloudBridge {
         return this.fetch(`/api/apps/${cleanId}/proxy${cleanPath}`, init);
     }
 
-    /** Returns resolved integration status for a target app declared in `compatibility.apps`. */
+    /** Returns resolved integration status for a target app declared in `integrations`. */
     getIntegration(targetAppId: string): BridgeAppIntegration | null {
         return (this.context.integrations || []).find((entry) => entry.id === targetAppId) ?? null;
     }
@@ -590,14 +576,6 @@ export class FynnCloudBridge {
 
     close(): Promise<{ success: boolean }> {
         return this.callRPC('fynncloud:close');
-    }
-
-    setSidebar(items: any[]): Promise<{ success: boolean }> {
-        return this.callRPC('fynncloud:setSidebar', { items });
-    }
-
-    setSidebarMode(mode: BridgeSidebarMode): Promise<{ success: boolean; sidebarMode: BridgeSidebarMode }> {
-        return this.callRPC('fynncloud:setSidebarMode', { mode });
     }
 
     openFilePreview(fileId: string, fileName?: string, mimeType?: string): Promise<{ success: boolean }> {
