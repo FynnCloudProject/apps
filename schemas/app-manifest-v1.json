@@ -343,6 +343,7 @@
           "presence:write",
           "realtime:push",
           "rtc:rooms",
+          "storage:app",
           "user:read",
           "users:events"
         ]

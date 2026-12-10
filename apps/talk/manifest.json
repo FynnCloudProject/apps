@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "talk",
   "name": "Talk",
-  "version": "1.0.12",
+  "version": "1.0.13",
   "description": "Real-time team messaging, 1:1 & group conversations, file sharing, and WebRTC audio/video calls with screen sharing",
   "author": "FynnCloud",
   "category": "collaboration",
@@ -12,7 +12,7 @@
     "fynncloud": ">=1.0.0 <2.0.0"
   },
   "runtime": {
-    "image": "ghcr.io/fynncloudproject/app-talk:1.0.12@sha256:a7130e2dd6bc4e0d7edaac2a4170a4602d6ce909d5cf44e440e7b03bce4cb172",
+    "image": "ghcr.io/fynncloudproject/app-talk:1.0.13@sha256:1fa0b97771392952eb3414fe9601e91ebe4f650c53cbaca7ad7eaa8ee0b0bfa5",
     "port": 8080,
     "architectures": [
       "amd64",
@@ -57,6 +57,7 @@
     "files:selected:write",
     "files:attachments",
     "files:grants",
+    "storage:app",
     "users:events",
     "notifications:send",
     "realtime:push",

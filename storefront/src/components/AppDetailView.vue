@@ -358,6 +358,10 @@ const permissionDescriptions: Record<string, { label: string; detail: string }> 
     label: 'Context file sharing',
     detail: 'Share files with rooms or groups managed by this app'
   },
+  'storage:app': {
+    label: 'App storage',
+    detail: 'Store and manage shared app-owned assets in isolated app storage'
+  },
   'user:read': {
     label: 'User profile',
     detail: 'Read your display name, username, and basic profile info'
