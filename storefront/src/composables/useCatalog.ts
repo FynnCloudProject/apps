@@ -1,6 +1,7 @@
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { marked } from 'marked'
 import type { Catalog, CatalogApp } from '../types'
+import { matchesCapabilitySearch } from '../utils/capabilities'
 
 const readmeCache = new Map<string, string>()
 
@@ -159,7 +160,8 @@ export function useCatalog() {
         (app.description || '').toLowerCase().includes(q) ||
         (app.author || '').toLowerCase().includes(q) ||
         app.id.toLowerCase().includes(q) ||
-        (app.category || '').toLowerCase().includes(q)
+        (app.category || '').toLowerCase().includes(q) ||
+        matchesCapabilitySearch(app, q)
       )
     })
   }

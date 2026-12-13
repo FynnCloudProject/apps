@@ -57,9 +57,13 @@ export interface BridgeContext {
     locale: string;
     token: string | null;
     apiBase?: string | null;
+    /** Top-level FynnCloud web origin (e.g. `https://cloud.example.com`), useful for building shareable URLs. */
+    hostOrigin?: string;
     /** FynnCloud version of the host. */
     version?: string | null;
     subroute?: string;
+    /** True when rendered anonymously inside FynnCloud's Public App Page shell (`/p/<appId>/<subroute>`). */
+    publicMode?: boolean;
     readOnly?: boolean;
     /** Whether this frame holds a realtime stream slot (false when hidden/non-leader or over browser stream cap). */
     realtimeStream?: boolean;
@@ -475,8 +479,9 @@ export class FynnCloudBridge {
      */
     async fetch(input: string | URL, init: RequestInit = {}): Promise<Response> {
         const callerProvidedAuth = new Headers(init.headers).has('Authorization');
-        let token = this.context.token;
-        if (!token && !callerProvidedAuth) {
+        const isPublicMode = Boolean(this.context.publicMode);
+        let token = isPublicMode ? null : this.context.token;
+        if (!isPublicMode && !token && !callerProvidedAuth) {
             token = (await this.getToken()).token;
             if (token) this.context.token = token;
         }
@@ -490,7 +495,7 @@ export class FynnCloudBridge {
         const res = await window.fetch(resolvedUrl, { ...init, headers });
 
         const canRetryBody = typeof ReadableStream === 'undefined' || !(init.body instanceof ReadableStream);
-        if (res.status === 401 && !callerProvidedAuth && canRetryBody) {
+        if (!isPublicMode && res.status === 401 && !callerProvidedAuth && canRetryBody) {
             try {
                 const refreshed = await this.getToken(true);
                 if (refreshed?.token && refreshed.token !== token) {

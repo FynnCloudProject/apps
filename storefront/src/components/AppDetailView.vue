@@ -3,6 +3,15 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import type { CatalogApp, InstalledAppInfo } from '../types'
 import { getCachedReadmeHtml, fetchReadmeHtml } from '../composables/useCatalog'
 import { isCompatible as checkCompatible } from '../utils/compatibility'
+import {
+  describeWebhookEvents,
+  getAiTools,
+  getHighlightCapabilityBadges,
+  getNativeConfig,
+  getSearchHook,
+  getWebhooksConfig,
+  hasPublicPages
+} from '../utils/capabilities'
 import AppVectorIcon from './AppVectorIcon.vue'
 import AppButton from './AppButton.vue'
 import AppIcon from './AppIcon.vue'
@@ -10,6 +19,7 @@ import ScreenshotLightbox from './ScreenshotLightbox.vue'
 
 const props = defineProps<{
   app: CatalogApp
+  catalogApps?: CatalogApp[]
   installedInfo: InstalledAppInfo | null
   isInstalling: boolean
   hostVersion?: string | null
@@ -17,9 +27,10 @@ const props = defineProps<{
   isEmbedded: boolean
 }>()
 
-defineEmits<{
+const emit = defineEmits<{
   (e: 'back'): void
   (e: 'selectCategory', category: string): void
+  (e: 'selectApp', appId: string): void
   (e: 'install', app: CatalogApp): void
   (e: 'open', app: CatalogApp): void
 }>()
@@ -163,6 +174,22 @@ const isCompatible = computed<boolean | null>(() => {
 
 const fileActions = computed(() => props.app?.manifest?.hooks?.file_actions || [])
 const newFileHooks = computed(() => props.app?.manifest?.hooks?.new_file || [])
+const searchHook = computed(() => getSearchHook(props.app?.manifest))
+const aiTools = computed(() => getAiTools(props.app?.manifest))
+const hasAiTools = computed(() => Boolean(aiTools.value && aiTools.value.tools.length > 0))
+const publicPagesEnabled = computed(() => hasPublicPages(props.app?.manifest))
+const nativeConfig = computed(() => getNativeConfig(props.app?.manifest))
+const webhooksConfig = computed(() => getWebhooksConfig(props.app?.manifest))
+const heroBadges = computed(() => getHighlightCapabilityBadges(props.app?.manifest))
+
+const catalogAppMap = computed(() => {
+  const map = new Map<string, CatalogApp>()
+  for (const item of props.catalogApps || []) {
+    map.set(item.id, item)
+  }
+  return map
+})
+
 const companionApps = computed(() => {
   const list = props.app?.manifest?.integrations
   return Array.isArray(list) ? list : []
@@ -170,6 +197,29 @@ const companionApps = computed(() => {
 const publicPaths = computed<string[]>(() => {
   const list = props.app?.manifest?.gateway?.public_paths
   return Array.isArray(list) ? list.filter((p: unknown): p is string => typeof p === 'string' && p.length > 0) : []
+})
+
+const aiToolsSummary = computed(() => {
+  const ai = aiTools.value
+  if (!ai) return ''
+  const total = ai.tools.length
+  const parts: string[] = []
+  if (ai.readCount > 0) parts.push(`${ai.readCount} read`)
+  if (ai.writeCount > 0) parts.push(`${ai.writeCount} write`)
+  const countLabel = `${total} ${total === 1 ? 'tool' : 'tools'}`
+  return parts.length > 1 ? `${countLabel} · ${parts.join(', ')}` : countLabel
+})
+
+const aiToolsSubtitle = computed(() => {
+  const ai = aiTools.value
+  if (!ai) return ''
+  if (ai.confirmationCount > 0) {
+    return "Callable by FynnCloud's Ask AI assistant on your behalf. Actions marked for approval pause before running."
+  }
+  if (ai.writeCount === 0) {
+    return "Read-only tools callable by FynnCloud's Ask AI assistant on your behalf."
+  }
+  return "Callable by FynnCloud's Ask AI assistant on your behalf."
 })
 
 const describeFileAction = (action: { role?: string; mode?: string; destination?: string }): string => {
@@ -195,12 +245,44 @@ const formatAppId = (id: string): string => {
     .join(' ')
 }
 
-const integrationItems = computed(() => {
-  const items: { key: string; title: string; description: string; tags: string[] }[] = []
+const handleAppLinkClick = (e: MouseEvent, targetAppId: string) => {
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+    return
+  }
+  e.preventDefault()
+  emit('selectApp', targetAppId)
+}
+
+interface IntegrationItem {
+  key: string
+  icon: string
+  title: string
+  description: string
+  tags: string[]
+  targetAppId?: string
+}
+
+const integrationItems = computed<IntegrationItem[]>(() => {
+  const items: IntegrationItem[] = []
+
+  if (searchHook.value) {
+    const label = searchHook.value.label || props.app.name
+    const tags = searchHook.value.label && searchHook.value.label !== props.app.name
+      ? ['⌘K', searchHook.value.label]
+      : ['⌘K']
+    items.push({
+      key: 'unified-search',
+      icon: 'heroicons:magnifying-glass-20-solid',
+      title: 'Unified Search',
+      description: `Search ${label} content directly from FynnCloud's global search`,
+      tags
+    })
+  }
 
   for (const action of fileActions.value) {
     items.push({
       key: `fa-${action.id}`,
+      icon: 'heroicons:document-text-20-solid',
       title: action.label,
       description: describeFileAction(action),
       tags: Array.isArray(action.extensions)
@@ -212,6 +294,7 @@ const integrationItems = computed(() => {
   for (const nf of newFileHooks.value) {
     items.push({
       key: `nf-${nf.id}`,
+      icon: 'heroicons:document-plus-20-solid',
       title: `New ${nf.label}`,
       description: 'Adds creation shortcut to the "New" menu',
       tags: nf.extension ? [`.${nf.extension}`] : []
@@ -219,20 +302,64 @@ const integrationItems = computed(() => {
   }
 
   for (const comp of companionApps.value) {
+    const knownApp = catalogAppMap.value.get(comp.app)
     items.push({
       key: `comp-${comp.app}`,
-      title: `Connects with ${formatAppId(comp.app)}`,
+      icon: 'heroicons:link-20-solid',
+      title: `Connects with ${knownApp?.name || formatAppId(comp.app)}`,
       description: `${comp.optional === false ? 'Required' : 'Optional'} · ${comp.access === 'write' ? 'Read & write' : 'Read'}`,
-      tags: [comp.version]
+      tags: [comp.version],
+      targetAppId: knownApp ? knownApp.id : undefined
+    })
+  }
+
+  if (publicPagesEnabled.value) {
+    items.push({
+      key: 'public-pages',
+      icon: 'heroicons:globe-alt-20-solid',
+      title: 'Public pages',
+      description: 'Serves guest-accessible pages inside FynnCloud without requiring sign-in',
+      tags: [`/p/${props.app.id}/*`]
     })
   }
 
   if (publicPaths.value.length > 0) {
     items.push({
       key: 'gateway-paths',
+      icon: 'heroicons:arrows-right-left-20-solid',
       title: 'Public gateway',
       description: "Forwards requests under exposed paths to the app's own authentication",
       tags: publicPaths.value
+    })
+  }
+
+  if (nativeConfig.value && nativeConfig.value.redirectUris.length > 0) {
+    items.push({
+      key: 'native-oauth',
+      icon: 'heroicons:device-phone-mobile-20-solid',
+      title: 'Native app sign-in',
+      description: 'Authenticates mobile or desktop companion apps via OAuth 2.0 PKCE',
+      tags: nativeConfig.value.redirectUris
+    })
+  }
+
+  if (nativeConfig.value && nativeConfig.value.pushGateways.length > 0) {
+    items.push({
+      key: 'native-push',
+      icon: 'heroicons:bell-alert-20-solid',
+      title: 'Push notification relay',
+      description: 'Delivers zero-knowledge push alerts through custom relay gateways',
+      tags: nativeConfig.value.pushGateways
+    })
+  }
+
+  if (webhooksConfig.value) {
+    items.push({
+      key: 'webhooks',
+      icon: 'heroicons:bolt-20-solid',
+      title: 'Event webhooks',
+      description: describeWebhookEvents(webhooksConfig.value.events),
+      tags: webhooksConfig.value.events
     })
   }
 
@@ -240,6 +367,7 @@ const integrationItems = computed(() => {
 })
 
 const hasIntegrationDetails = computed(() => integrationItems.value.length > 0)
+const hasCapabilityDetails = computed(() => hasIntegrationDetails.value || hasAiTools.value)
 
 const stripLocalDevSection = (html: string): string => {
   if (!html) return ''
@@ -281,7 +409,7 @@ const hasMeaningfulReadme = computed<boolean>(() => {
   if (!plainText) return false
 
   const hasStructure = /<(h[1-4]|ul|ol|pre|code|table|blockquote)\b/i.test(html)
-  if (hasIntegrationDetails.value && !hasStructure && plainText.length < 180) {
+  if (hasCapabilityDetails.value && !hasStructure && plainText.length < 180) {
     return false
   }
   return true
@@ -293,13 +421,23 @@ const primaryInfoRows = computed(() => {
     value: string
     mono?: boolean
     capitalize?: boolean
-    action?: 'category'
+    action?: 'category' | 'anchor'
+    href?: string
     status?: 'compatible' | 'incompatible' | null
   }[] = [
     { label: 'Version', value: `v${props.app.version}`, mono: true },
     { label: 'Category', value: props.app.category || 'general', capitalize: true, action: 'category' },
     { label: 'Type', value: appTypeLabel.value }
   ]
+  if (aiTools.value) {
+    const count = aiTools.value.tools.length
+    rows.push({
+      label: 'Ask AI',
+      value: `${count} ${count === 1 ? 'tool' : 'tools'}`,
+      action: 'anchor',
+      href: '#ask-ai-tools'
+    })
+  }
   if (latestReleaseDate.value) {
     rows.push({ label: 'Released', value: latestReleaseDate.value })
   }
@@ -329,6 +467,23 @@ const technicalRows = computed(() => {
   }
   if (storageLabel.value) {
     rows.push({ label: 'Data', value: storageLabel.value })
+  }
+  return rows
+})
+
+const technicalEndpoints = computed(() => {
+  const rows: { label: string; method?: string; path: string }[] = []
+  if (aiTools.value) {
+    rows.push({ label: 'AI tools', method: 'POST', path: aiTools.value.endpoint })
+  }
+  if (searchHook.value) {
+    rows.push({ label: 'Unified search', method: 'GET', path: searchHook.value.endpoint })
+  }
+  if (webhooksConfig.value) {
+    rows.push({ label: 'Webhooks', method: 'POST', path: webhooksConfig.value.endpoint })
+  }
+  if (publicPagesEnabled.value) {
+    rows.push({ label: 'Public pages', path: `/p/${props.app.id}/*` })
   }
   return rows
 })
@@ -435,6 +590,7 @@ const parsedImage = computed(() => {
 const hasTechnicalDetails = computed(() => {
   return (
     technicalRows.value.length > 0 ||
+    technicalEndpoints.value.length > 0 ||
     Boolean(parsedImage.value) ||
     formattedPermissions.value.length > 0
   )
@@ -574,6 +730,22 @@ onUnmounted(() => {
               <p class="mt-2 text-xs sm:text-sm text-gray-600 dark:text-neutral-300 max-w-2xl leading-relaxed">
                 {{ app.description }}
               </p>
+              <div v-if="heroBadges.length > 0" class="mt-3 flex flex-wrap items-center gap-1.5">
+                <a
+                  v-for="badge in heroBadges"
+                  :key="badge.key"
+                  :href="badge.anchor || '#works-with-fynncloud'"
+                  class="inline-flex items-center gap-1.5 min-h-6 px-2.5 py-0.5 rounded-full text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-primary-500 focus-visible:outline-offset-2"
+                  :class="
+                    badge.highlight
+                      ? 'bg-primary-500/10 text-primary-700 hover:bg-primary-500/15 ring-1 ring-inset ring-primary-500/20 dark:bg-primary-400/15 dark:text-primary-300 dark:hover:bg-primary-400/20 dark:ring-primary-400/25'
+                      : 'bg-white/80 text-gray-600 hover:text-gray-900 hover:bg-white ring-1 ring-inset ring-gray-200/90 dark:bg-white/[0.06] dark:text-zinc-300 dark:hover:text-white dark:hover:bg-white/[0.1] dark:ring-white/[0.08]'
+                  "
+                >
+                  <AppIcon :name="badge.icon" size="w-3.5 h-3.5" />
+                  <span>{{ badge.label }}</span>
+                </a>
+              </div>
             </div>
           </div>
 
@@ -716,7 +888,7 @@ onUnmounted(() => {
         </section>
 
         <!-- Open Editorial Documentation -->
-        <section v-if="loadingReadme || hasMeaningfulReadme || !hasIntegrationDetails" class="space-y-4">
+        <section v-if="loadingReadme || hasMeaningfulReadme || !hasCapabilityDetails" class="space-y-4">
           <Transition name="fade-quick" mode="out-in">
             <div
               v-if="loadingReadme"
@@ -744,8 +916,142 @@ onUnmounted(() => {
           </Transition>
         </section>
 
+        <!-- Ask AI Tools -->
+        <section
+          v-if="aiTools"
+          id="ask-ai-tools"
+          aria-labelledby="ai-tools-heading"
+          class="space-y-3 scroll-mt-20"
+        >
+          <div class="space-y-1">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <AppIcon name="heroicons:sparkles-20-solid" size="w-4 h-4" class="text-primary-600 dark:text-primary-400" />
+                <h2 id="ai-tools-heading" class="text-lg font-normal tracking-tight text-gray-900 dark:text-zinc-100">
+                  Ask AI tools
+                </h2>
+              </div>
+              <span class="text-xs text-gray-500 dark:text-zinc-400 tabular-nums">
+                {{ aiToolsSummary }}
+              </span>
+            </div>
+            <p class="text-xs text-gray-500 dark:text-zinc-400 leading-relaxed">
+              {{ aiToolsSubtitle }}
+            </p>
+          </div>
+
+          <ul
+            role="list"
+            class="rounded-2xl overflow-clip border border-gray-200/85 dark:border-zinc-800/90 bg-white dark:bg-zinc-900/70 shadow-2xs divide-y divide-gray-200/70 dark:divide-white/[0.06]"
+          >
+            <li
+              v-for="tool in aiTools.tools"
+              :key="tool.name"
+              class="p-4 space-y-2.5"
+            >
+              <div class="flex flex-wrap items-start justify-between gap-2">
+                <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
+                  <span class="text-[13px] font-medium text-gray-900 dark:text-zinc-100">
+                    {{ tool.title }}
+                  </span>
+                  <code class="text-[11px] font-mono text-gray-400 dark:text-zinc-500">
+                    {{ tool.name }}
+                  </code>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                  <span
+                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium ring-1 ring-inset"
+                    :class="
+                      tool.sideEffect === 'write'
+                        ? 'bg-amber-50 text-amber-700 ring-amber-600/15 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-400/20'
+                        : 'bg-gray-100/90 text-gray-600 ring-gray-500/10 dark:bg-white/[0.06] dark:text-zinc-300 dark:ring-white/[0.08]'
+                    "
+                  >
+                    <AppIcon
+                      :name="tool.sideEffect === 'write' ? 'heroicons:pencil-square-20-solid' : 'heroicons:eye-20-solid'"
+                      size="w-3 h-3"
+                    />
+                    <span>{{ tool.sideEffect === 'write' ? 'Write' : 'Read' }}</span>
+                  </span>
+
+                  <span
+                    v-if="tool.requiresConfirmation"
+                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-600/15 dark:bg-primary-500/10 dark:text-primary-300 dark:ring-primary-400/20"
+                  >
+                    <AppIcon name="heroicons:shield-check-20-solid" size="w-3 h-3" />
+                    <span>Asks approval</span>
+                  </span>
+                </div>
+              </div>
+
+              <p class="text-xs text-gray-600 dark:text-zinc-400 leading-relaxed">
+                {{ tool.description }}
+              </p>
+
+              <details
+                v-if="tool.params.length > 0"
+                :key="`${app.id}-${tool.name}`"
+                class="tool-params-details"
+              >
+                <summary
+                  class="tool-params-summary min-h-6 py-0.5 text-[11px] font-medium text-gray-500 hover:text-gray-900 dark:text-zinc-400 dark:hover:text-zinc-200 transition-colors select-none rounded-md focus-visible:outline-2 focus-visible:outline-primary-500 focus-visible:outline-offset-2"
+                >
+                  <span>
+                    {{ tool.params.length }} {{ tool.params.length === 1 ? 'parameter' : 'parameters' }}<template v-if="tool.requiredCount > 0"> · {{ tool.requiredCount }} required</template>
+                  </span>
+                </summary>
+
+                <dl
+                  class="mt-2.5 rounded-xl border border-gray-200/75 dark:border-white/[0.06] bg-gray-50/80 dark:bg-zinc-950/60 divide-y divide-gray-200/60 dark:divide-white/[0.05]"
+                >
+                  <div
+                    v-for="param in tool.params"
+                    :key="param.name"
+                    class="px-3 py-2.5 space-y-1"
+                  >
+                    <dt class="flex flex-wrap items-center gap-1.5">
+                      <code class="text-[11px] font-mono font-medium text-gray-900 dark:text-zinc-100">
+                        {{ param.name }}
+                      </code>
+                      <span class="px-1.5 py-0.5 rounded bg-gray-200/70 dark:bg-white/[0.07] text-[10px] font-mono text-gray-600 dark:text-zinc-300">
+                        {{ param.typeLabel }}
+                      </span>
+                      <span
+                        v-if="param.required"
+                        class="text-[10px] font-medium text-amber-700 dark:text-amber-300"
+                      >
+                        required
+                      </span>
+                    </dt>
+                    <dd class="space-y-1.5">
+                      <p v-if="param.description" class="text-[11px] text-gray-500 dark:text-zinc-400 leading-relaxed">
+                        {{ param.description }}
+                      </p>
+                      <div v-if="param.enumValues.length > 0" class="flex flex-wrap items-center gap-1">
+                        <span class="text-[10px] text-gray-400 dark:text-zinc-500 mr-0.5">Values:</span>
+                        <code
+                          v-for="val in param.enumValues"
+                          :key="val"
+                          class="px-1.5 py-0.5 rounded bg-white dark:bg-white/[0.05] border border-gray-200/80 dark:border-white/[0.08] text-[10px] font-mono text-gray-600 dark:text-zinc-300"
+                        >
+                          {{ val }}
+                        </code>
+                      </div>
+                    </dd>
+                  </div>
+                </dl>
+              </details>
+            </li>
+          </ul>
+        </section>
+
         <!-- Translucent Bento Integration Tiles -->
-        <section v-if="hasIntegrationDetails" class="space-y-3">
+        <section
+          v-if="hasIntegrationDetails"
+          id="works-with-fynncloud"
+          class="space-y-3 scroll-mt-20"
+        >
           <h2 class="text-lg font-normal tracking-tight text-gray-900 dark:text-zinc-100">
             Works with FynnCloud
           </h2>
@@ -761,12 +1067,28 @@ onUnmounted(() => {
                      bg-white dark:bg-zinc-900/70
                      shadow-2xs"
             >
-              <div>
-                <div class="text-[13px] font-medium text-gray-900 dark:text-zinc-100">
-                  {{ item.title }}
+              <div class="flex items-start gap-2.5 min-w-0">
+                <div
+                  class="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center bg-gray-100/90 dark:bg-white/[0.06] text-gray-500 dark:text-zinc-400 mt-0.5"
+                >
+                  <AppIcon :name="item.icon" size="w-3.5 h-3.5" />
                 </div>
-                <div class="text-xs text-gray-500 dark:text-zinc-400 mt-0.5 leading-relaxed">
-                  {{ item.description }}
+                <div class="min-w-0 flex-1">
+                  <div class="text-[13px] font-medium text-gray-900 dark:text-zinc-100">
+                    <a
+                      v-if="item.targetAppId"
+                      :href="`/app/${item.targetAppId}`"
+                      class="inline-flex items-center gap-1 hover:text-primary-600 dark:hover:text-primary-400 transition-colors focus-visible:outline-2 focus-visible:outline-primary-500 focus-visible:outline-offset-2 rounded"
+                      @click="handleAppLinkClick($event, item.targetAppId)"
+                    >
+                      <span>{{ item.title }}</span>
+                      <AppIcon name="heroicons:chevron-right-20-solid" size="w-3.5 h-3.5" class="text-gray-400 dark:text-zinc-500" />
+                    </a>
+                    <template v-else>{{ item.title }}</template>
+                  </div>
+                  <div class="text-xs text-gray-500 dark:text-zinc-400 mt-0.5 leading-relaxed">
+                    {{ item.description }}
+                  </div>
                 </div>
               </div>
 
@@ -774,7 +1096,7 @@ onUnmounted(() => {
                 <code
                   v-for="tag in item.tags"
                   :key="tag"
-                  class="px-2 py-0.5 rounded-md bg-gray-100/90 dark:bg-white/[0.06] text-[11px] font-mono text-gray-600 dark:text-zinc-300"
+                  class="px-2 py-0.5 rounded-md bg-gray-100/90 dark:bg-white/[0.06] text-[11px] font-mono text-gray-600 dark:text-zinc-300 break-all"
                 >
                   {{ tag }}
                 </code>
@@ -826,6 +1148,13 @@ onUnmounted(() => {
               >
                 {{ row.value }}
               </button>
+              <a
+                v-else-if="row.action === 'anchor' && row.href"
+                :href="row.href"
+                class="text-primary-600 dark:text-primary-400 hover:underline"
+              >
+                {{ row.value }}
+              </a>
               <span v-else>{{ row.value }}</span>
             </dd>
           </div>
@@ -898,7 +1227,37 @@ onUnmounted(() => {
               </div>
             </dl>
 
-            <div v-if="parsedImage" class="space-y-1.5 pt-2 border-t border-gray-200/50 dark:border-white/[0.05]">
+            <div
+              v-if="technicalEndpoints.length > 0"
+              class="space-y-2"
+              :class="technicalRows.length > 0 ? 'pt-2 border-t border-gray-200/50 dark:border-white/[0.05]' : ''"
+            >
+              <div class="text-gray-500 dark:text-zinc-400">
+                Endpoints
+              </div>
+              <dl class="space-y-1.5">
+                <div
+                  v-for="ep in technicalEndpoints"
+                  :key="ep.label"
+                  class="flex items-baseline justify-between gap-3"
+                >
+                  <dt class="text-gray-500 dark:text-zinc-400 shrink-0">
+                    {{ ep.label }}
+                  </dt>
+                  <dd class="min-w-0 text-right">
+                    <code class="text-[11px] font-mono text-gray-700 dark:text-zinc-300 break-all">
+                      <span v-if="ep.method" class="text-gray-400 dark:text-zinc-500 mr-1">{{ ep.method }}</span>{{ ep.path }}
+                    </code>
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            <div
+              v-if="parsedImage"
+              class="space-y-1.5"
+              :class="technicalRows.length > 0 || technicalEndpoints.length > 0 ? 'pt-2 border-t border-gray-200/50 dark:border-white/[0.05]' : ''"
+            >
               <div class="flex items-center justify-between gap-2">
                 <span class="text-gray-500 dark:text-zinc-400">Container image</span>
                 <div class="flex items-center shrink-0">
@@ -1051,7 +1410,8 @@ onUnmounted(() => {
   color: var(--color-zinc-500);
 }
 
-.tech-summary {
+.tech-summary,
+.tool-params-summary {
   list-style: none;
   display: flex;
   align-items: center;
@@ -1059,11 +1419,18 @@ onUnmounted(() => {
   cursor: pointer;
 }
 
-.tech-summary::-webkit-details-marker {
+.tool-params-summary {
+  display: inline-flex;
+  gap: 0.35rem;
+}
+
+.tech-summary::-webkit-details-marker,
+.tool-params-summary::-webkit-details-marker {
   display: none;
 }
 
-.tech-summary::before {
+.tech-summary::before,
+.tool-params-summary::before {
   content: "";
   inline-size: 0.9em;
   block-size: 0.9em;
@@ -1073,30 +1440,36 @@ onUnmounted(() => {
   rotate: -90deg;
 }
 
-.tech-summary:dir(rtl)::before {
+.tech-summary:dir(rtl)::before,
+.tool-params-summary:dir(rtl)::before {
   rotate: 90deg;
 }
 
-details.tech-details[open] > .tech-summary::before {
+details.tech-details[open] > .tech-summary::before,
+details.tool-params-details[open] > .tool-params-summary::before {
   rotate: 0deg;
 }
 
-details.tech-details::details-content {
+details.tech-details::details-content,
+details.tool-params-details::details-content {
   interpolate-size: allow-keywords;
   overflow: clip;
   contain: layout;
 }
 
-details.tech-details:not([open])::details-content {
+details.tech-details:not([open])::details-content,
+details.tool-params-details:not([open])::details-content {
   block-size: 0;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .tech-summary::before {
+  .tech-summary::before,
+  .tool-params-summary::before {
     transition: rotate 0.2s ease-out;
   }
 
-  details.tech-details::details-content {
+  details.tech-details::details-content,
+  details.tool-params-details::details-content {
     transition-property: block-size, content-visibility, display;
     transition-duration: 220ms;
     transition-timing-function: ease-out;

@@ -40,7 +40,15 @@ import {
   CpuChipIcon,
   TagIcon,
   CommandLineIcon,
-  ShieldExclamationIcon
+  ShieldExclamationIcon,
+  GlobeAltIcon,
+  DevicePhoneMobileIcon,
+  BoltIcon,
+  LinkIcon,
+  PencilSquareIcon,
+  DocumentPlusIcon,
+  BellAlertIcon,
+  ArrowsRightLeftIcon
 } from '@heroicons/vue/20/solid'
 
 interface Props {
@@ -92,7 +100,15 @@ const iconMap: Record<string, any> = {
   'heroicons:cpu-chip-20-solid': CpuChipIcon,
   'heroicons:tag-20-solid': TagIcon,
   'heroicons:command-line-20-solid': CommandLineIcon,
-  'heroicons:shield-exclamation-20-solid': ShieldExclamationIcon
+  'heroicons:shield-exclamation-20-solid': ShieldExclamationIcon,
+  'heroicons:globe-alt-20-solid': GlobeAltIcon,
+  'heroicons:device-phone-mobile-20-solid': DevicePhoneMobileIcon,
+  'heroicons:bolt-20-solid': BoltIcon,
+  'heroicons:link-20-solid': LinkIcon,
+  'heroicons:pencil-square-20-solid': PencilSquareIcon,
+  'heroicons:document-plus-20-solid': DocumentPlusIcon,
+  'heroicons:bell-alert-20-solid': BellAlertIcon,
+  'heroicons:arrows-right-left-20-solid': ArrowsRightLeftIcon
 }
 
 const component = computed(() => {

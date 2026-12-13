@@ -12,7 +12,7 @@
     "fynncloud": ">=1.0.0 <2.0.0"
   },
   "runtime": {
-    "image": "ghcr.io/fynncloudproject/app-talk:1.0.13@sha256:1fa0b97771392952eb3414fe9601e91ebe4f650c53cbaca7ad7eaa8ee0b0bfa5",
+    "image": "ghcr.io/fynncloudproject/app-talk:1.0.13@sha256:41adb92be9c4648f0d5ed862f10682722f2ee206b0ba8bf121d229004afc4229",
     "port": 8080,
     "architectures": [
       "amd64",
@@ -27,7 +27,8 @@
   },
   "ui": {
     "app_switcher": true,
-    "entrypoint": "/"
+    "entrypoint": "/",
+    "public_pages": true
   },
   "gateway": {
     "public_paths": [
@@ -47,7 +48,146 @@
         "role": "action",
         "target": "/share"
       }
-    ]
+    ],
+    "search": {
+      "endpoint": "/api/unified-search",
+      "label": "Talk"
+    },
+    "ai_tools": {
+      "endpoint": "/api/ai/tools",
+      "tools": [
+        {
+          "name": "list_rooms",
+          "description": "List the user's Talk channels, direct messages, Note to self, and unread message counts.",
+          "side_effect": "read",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "unread_only": {
+                "type": "boolean",
+                "description": "When true, return only conversations that have unread messages."
+              },
+              "type": {
+                "type": "string",
+                "description": "Filter by conversation type: 'all' (default), 'channel', 'direct', or 'self'.",
+                "enum": [
+                  "all",
+                  "channel",
+                  "direct",
+                  "self"
+                ]
+              },
+              "limit": {
+                "type": "integer",
+                "description": "Maximum number of rooms to return (1-50, default 25)."
+              }
+            }
+          }
+        },
+        {
+          "name": "get_messages",
+          "description": "Read recent messages, pinned messages, polls, or a specific thread in a Talk channel or direct message.",
+          "side_effect": "read",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "room_id": {
+                "type": "string",
+                "description": "UUID of the Talk room (preferred when known from workspace context or list_rooms)."
+              },
+              "room_name": {
+                "type": "string",
+                "description": "Channel or DM display name (e.g. '#general' or 'Alex') when room_id is not yet known."
+              },
+              "thread_root_id": {
+                "type": "string",
+                "description": "Optional message UUID to fetch replies inside a specific thread."
+              },
+              "pinned_only": {
+                "type": "boolean",
+                "description": "When true, return only pinned messages in the room."
+              },
+              "limit": {
+                "type": "integer",
+                "description": "Maximum number of recent messages to fetch (1-40, default 25)."
+              }
+            }
+          }
+        },
+        {
+          "name": "send_message",
+          "description": "Send a chat message or thread reply in a Talk channel or direct message on the user's behalf.",
+          "side_effect": "write",
+          "requires_confirmation": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "room_id": {
+                "type": "string",
+                "description": "UUID of the target Talk room."
+              },
+              "room_name": {
+                "type": "string",
+                "description": "Target channel or DM display name (used if room_id is omitted)."
+              },
+              "content": {
+                "type": "string",
+                "description": "The text message to post."
+              },
+              "thread_root_id": {
+                "type": "string",
+                "description": "Optional root message UUID to reply inside a thread."
+              }
+            },
+            "required": [
+              "content"
+            ]
+          }
+        },
+        {
+          "name": "create_poll",
+          "description": "Create a poll with 2-10 options in a Talk channel or direct message.",
+          "side_effect": "write",
+          "requires_confirmation": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "room_id": {
+                "type": "string",
+                "description": "UUID of the target Talk room."
+              },
+              "room_name": {
+                "type": "string",
+                "description": "Target channel or DM display name (used if room_id is omitted)."
+              },
+              "question": {
+                "type": "string",
+                "description": "The poll question."
+              },
+              "options": {
+                "type": "array",
+                "description": "List of 2 to 10 poll option labels.",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "max_votes": {
+                "type": "integer",
+                "description": "Maximum choices per voter (default 1; 0 allows unlimited choices)."
+              },
+              "is_anonymous": {
+                "type": "boolean",
+                "description": "Whether votes should be anonymous (default false)."
+              }
+            },
+            "required": [
+              "question",
+              "options"
+            ]
+          }
+        }
+      ]
+    }
   },
   "permissions": [
     "user:read",

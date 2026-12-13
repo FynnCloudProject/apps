@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import type { CatalogApp, InstalledAppInfo } from '../types'
+import { getHighlightCapabilityBadges } from '../utils/capabilities'
 import AppVectorIcon from './AppVectorIcon.vue'
 import AppIcon from './AppIcon.vue'
 
@@ -36,6 +37,8 @@ const installedInfo = computed<InstalledAppInfo | null>(() => {
   if (!currentApp.value) return null
   return props.installedMap.get(currentApp.value.id) || null
 })
+
+const highlightBadges = computed(() => getHighlightCapabilityBadges(currentApp.value?.manifest))
 
 const heroImage = computed<string | null>(() => {
   if (!currentApp.value) return null
@@ -213,6 +216,22 @@ onUnmounted(() => {
             <p class="text-xs sm:text-sm text-gray-600 dark:text-zinc-300 leading-relaxed line-clamp-3">
               {{ currentApp.description }}
             </p>
+
+            <div v-if="highlightBadges.length > 0" class="flex flex-wrap items-center gap-1.5">
+              <span
+                v-for="badge in highlightBadges"
+                :key="badge.key"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium ring-1 ring-inset"
+                :class="
+                  badge.highlight
+                    ? 'bg-primary-500/10 text-primary-700 ring-primary-500/20 dark:bg-primary-400/15 dark:text-primary-300 dark:ring-primary-400/25'
+                    : 'bg-white/80 text-gray-600 ring-gray-200/90 dark:bg-white/[0.06] dark:text-zinc-300 dark:ring-white/[0.08]'
+                "
+              >
+                <AppIcon :name="badge.icon" size="w-3 h-3" />
+                <span>{{ badge.label }}</span>
+              </span>
+            </div>
           </div>
 
           <!-- CTA + Optional Multi-Slide Carousel Controls -->
