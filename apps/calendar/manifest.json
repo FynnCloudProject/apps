@@ -4,7 +4,7 @@
   "id": "calendar",
   "name": "Calendar",
   "version": "1.0.0",
-  "description": "Shared team & personal calendars, recurring events, RSVP invitations, reminders, and RFC 5545 .ics import/export",
+  "description": "Shared team & personal calendars, recurring events, invitations, reminders, and .ics import/export",
   "author": "FynnCloud",
   "category": "productivity",
   "icon": "heroicons:calendar-days-solid",
@@ -42,7 +42,11 @@
         "role": "open",
         "target": "/import"
       }
-    ]
+    ],
+    "search": {
+      "endpoint": "/api/unified-search",
+      "label": "Calendar"
+    }
   },
   "permissions": [
     "user:read",
