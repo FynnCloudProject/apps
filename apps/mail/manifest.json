@@ -1,0 +1,295 @@
+{
+  "$schema": "https://apps.fynncloud.ch/schemas/app-manifest-v1.json",
+  "manifest_version": 1,
+  "id": "mail",
+  "name": "Mail",
+  "version": "1.0.0",
+  "description": "Multi-account IMAP & SMTP email client with conversation threading, filter rules, tags, and FynnCloud Files & Calendar integration",
+  "author": "FynnCloud",
+  "category": "collaboration",
+  "icon": "heroicons:envelope-solid",
+  "compatibility": {
+    "fynncloud": ">=1.0.0 <2.0.0"
+  },
+  "runtime": {
+    "image": "ghcr.io/fynncloudproject/app-mail:1.0.0",
+    "port": 8080,
+    "architectures": [
+      "amd64",
+      "arm64"
+    ],
+    "resources": {
+      "memory": "512MB",
+      "cpu": 0.5
+    },
+    "healthcheck_path": "/health",
+    "database": true
+  },
+  "ui": {
+    "app_switcher": true,
+    "entrypoint": "/"
+  },
+  "hooks": {
+    "file_actions": [
+      {
+        "id": "send-by-mail",
+        "label": "Send by Mail",
+        "extensions": [
+          "*"
+        ],
+        "icon": "heroicons:envelope-solid",
+        "mode": "navigate",
+        "role": "action",
+        "target": "/compose"
+      },
+      {
+        "id": "open-eml-in-mail",
+        "label": "Open in Mail",
+        "extensions": [
+          "eml"
+        ],
+        "icon": "heroicons:envelope-open-solid",
+        "mode": "navigate",
+        "role": "open",
+        "target": "/open-eml"
+      }
+    ],
+    "search": {
+      "endpoint": "/api/unified-search",
+      "label": "Mail"
+    },
+    "ai_tools": {
+      "endpoint": "/api/ai/tools",
+      "tools": [
+        {
+          "name": "list_mailboxes",
+          "description": "List the user's connected email accounts, folders/mailboxes, tags, and unread counts.",
+          "side_effect": "read",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "account_id": {
+                "type": "string",
+                "description": "Optional account UUID to filter mailboxes to a single email account."
+              }
+            }
+          }
+        },
+        {
+          "name": "search_emails",
+          "description": "Search and list emails across the user's mailboxes by keyword, sender, folder, tag, unread, starred, or attachment status.",
+          "side_effect": "read",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string",
+                "description": "Free-text search query matching subject, sender, recipients, or body."
+              },
+              "from": {
+                "type": "string",
+                "description": "Filter by sender email address or display name."
+              },
+              "folder": {
+                "type": "string",
+                "description": "Folder special-use role or name: 'inbox', 'sent', 'drafts', 'archive', 'junk', 'trash', 'snoozed', or custom folder name."
+              },
+              "unread_only": {
+                "type": "boolean",
+                "description": "When true, return only unread messages."
+              },
+              "starred_only": {
+                "type": "boolean",
+                "description": "When true, return only starred/flagged messages."
+              },
+              "has_attachments": {
+                "type": "boolean",
+                "description": "When true, return only emails with attachments."
+              },
+              "limit": {
+                "type": "integer",
+                "description": "Maximum number of emails to return (1-30, default 15)."
+              }
+            }
+          }
+        },
+        {
+          "name": "get_email_thread",
+          "description": "Read the full content, headers, attachments, and calendar invites of a specific email message or its entire conversation thread.",
+          "side_effect": "read",
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "message_id": {
+                "type": "string",
+                "description": "UUID of the email message to inspect."
+              },
+              "thread_id": {
+                "type": "string",
+                "description": "Optional thread ID to fetch all messages in the conversation."
+              }
+            }
+          }
+        },
+        {
+          "name": "create_draft",
+          "description": "Save a new email draft or reply draft in the user's Mail account without sending it.",
+          "side_effect": "write",
+          "requires_confirmation": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "account_id": {
+                "type": "string",
+                "description": "Optional email account UUID (defaults to the user's primary account)."
+              },
+              "to": {
+                "type": "array",
+                "description": "Recipient email addresses.",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "cc": {
+                "type": "array",
+                "description": "Optional CC recipient email addresses.",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "subject": {
+                "type": "string",
+                "description": "Email subject line."
+              },
+              "body": {
+                "type": "string",
+                "description": "Plain-text or Markdown email body."
+              },
+              "reply_to_message_id": {
+                "type": "string",
+                "description": "Optional UUID of an email being replied to."
+              }
+            },
+            "required": [
+              "to",
+              "subject",
+              "body"
+            ]
+          }
+        },
+        {
+          "name": "send_email",
+          "description": "Send an email or reply on the user's behalf via their configured SMTP account.",
+          "side_effect": "write",
+          "requires_confirmation": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "account_id": {
+                "type": "string",
+                "description": "Optional email account UUID (defaults to the user's primary account)."
+              },
+              "to": {
+                "type": "array",
+                "description": "Recipient email addresses.",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "cc": {
+                "type": "array",
+                "description": "Optional CC recipient email addresses.",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "subject": {
+                "type": "string",
+                "description": "Email subject line."
+              },
+              "body": {
+                "type": "string",
+                "description": "Email body text."
+              },
+              "reply_to_message_id": {
+                "type": "string",
+                "description": "Optional UUID of an email being replied to for threading."
+              }
+            },
+            "required": [
+              "to",
+              "subject",
+              "body"
+            ]
+          }
+        },
+        {
+          "name": "triage_emails",
+          "description": "Update email state: mark read/unread, star/unstar, archive, move to trash, or mark as junk.",
+          "side_effect": "write",
+          "requires_confirmation": true,
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "message_ids": {
+                "type": "array",
+                "description": "List of message UUIDs to update.",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "action": {
+                "type": "string",
+                "description": "Triage action to perform.",
+                "enum": [
+                  "mark_read",
+                  "mark_unread",
+                  "star",
+                  "unstar",
+                  "archive",
+                  "trash",
+                  "junk"
+                ]
+              }
+            },
+            "required": [
+              "message_ids",
+              "action"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  "permissions": [
+    "user:read",
+    "files:all:read",
+    "files:all:write",
+    "files:attachments",
+    "users:events",
+    "notifications:send",
+    "realtime:push"
+  ],
+  "integrations": [
+    {
+      "app": "calendar",
+      "version": ">=1.0.0 <2.0.0",
+      "optional": true,
+      "access": "write"
+    },
+    {
+      "app": "talk",
+      "version": ">=1.0.0 <2.0.0",
+      "optional": true,
+      "access": "write"
+    }
+  ],
+  "webhooks": {
+    "endpoint": "/api/events/webhook",
+    "events": [
+      "user.created",
+      "user.updated",
+      "user.deleted"
+    ]
+  }
+}
