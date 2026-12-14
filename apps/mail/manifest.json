@@ -266,6 +266,7 @@
     "files:all:read",
     "files:all:write",
     "files:attachments",
+    "storage:app",
     "users:events",
     "notifications:send",
     "realtime:push"
