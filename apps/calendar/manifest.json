@@ -12,7 +12,7 @@
     "fynncloud": ">=1.0.0 <2.0.0"
   },
   "runtime": {
-    "image": "ghcr.io/fynncloudproject/app-calendar:1.0.0",
+    "image": "ghcr.io/fynncloudproject/app-calendar:1.0.0@sha256:1d1f5f3c2d97671d5d24750420a8357efef677b6a020ebe13fdf3942f5047774",
     "port": 8080,
     "architectures": [
       "amd64"

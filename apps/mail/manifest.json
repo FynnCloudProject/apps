@@ -12,7 +12,7 @@
     "fynncloud": ">=1.0.0 <2.0.0"
   },
   "runtime": {
-    "image": "ghcr.io/fynncloudproject/app-mail:1.0.0",
+    "image": "ghcr.io/fynncloudproject/app-mail:1.0.0@sha256:6187300c4f1031239956227668ed5fede3d75b8144c5b040a1f435434538ba16",
     "port": 8080,
     "architectures": [
       "amd64",
