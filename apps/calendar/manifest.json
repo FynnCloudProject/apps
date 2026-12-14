@@ -15,8 +15,7 @@
     "image": "ghcr.io/fynncloudproject/app-calendar:1.0.0",
     "port": 8080,
     "architectures": [
-      "amd64",
-      "arm64"
+      "amd64"
     ],
     "resources": {
       "memory": "256MB",
