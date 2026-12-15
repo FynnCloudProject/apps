@@ -28,6 +28,9 @@ jobs:
         with:
           node-version: 24
 
+      - name: Ensure npm >= 11.5.1 for OIDC Trusted Publishing
+        run: npm install -g npm@latest
+
       - name: Install dependencies & build
         run: |
           npm ci
