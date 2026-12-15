@@ -1,6 +1,6 @@
 {
   "name": "@fynncloud/app-bridge",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Frontend App Bridge for FynnCloud apps: enables communication between the app iframe and the FynnCloud host UI",
   "license": "MIT",
   "repository": {
@@ -31,6 +31,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && esbuild src/global.ts --bundle --format=iife --minify --target=es2020 --outfile=dist/app-bridge.global.js",
+    "dev": "tsc -p tsconfig.json --watch --preserveWatchOutput",
     "check": "tsc -p tsconfig.json --noEmit",
     "prepublishOnly": "npm run build"
   },

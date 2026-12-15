@@ -216,6 +216,7 @@ const INTERACTIVE_RPC_TIMEOUT_MS = 10 * 60 * 1000;
 export class FynnCloudBridge {
     private pendingRequests = new Map<string, Pending>();
     private listeners = new Map<string, BridgeEventHandler[]>();
+    private trustedHostOrigin: string | null = null;
 
     context: BridgeContext = {
         appId: null,
@@ -263,10 +264,58 @@ export class FynnCloudBridge {
         return this;
     }
 
+    private parseHttpOrigin(raw?: string | null): string | null {
+        if (!raw || typeof raw !== 'string') return null;
+        try {
+            const parsed = new URL(raw);
+            if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.origin !== 'null') {
+                return parsed.origin;
+            }
+        } catch {
+            // Ignore malformed URLs
+        }
+        return null;
+    }
+
+    private isTrustedApiUrl(input: string | URL): boolean {
+        if (typeof window === 'undefined') return false;
+        const trustedOrigins = new Set<string>();
+        const locOrigin = this.parseHttpOrigin(window.location.href);
+        if (locOrigin) trustedOrigins.add(locOrigin);
+        const apiOrigin = this.parseHttpOrigin(this.context.apiBase);
+        if (apiOrigin) trustedOrigins.add(apiOrigin);
+        const hostOrigin = this.parseHttpOrigin(this.trustedHostOrigin ?? this.context.hostOrigin);
+        if (hostOrigin) trustedOrigins.add(hostOrigin);
+
+        if (trustedOrigins.size === 0) return false;
+
+        try {
+            const base = locOrigin
+                ? window.location.href
+                : (this.context.apiBase || this.trustedHostOrigin || this.context.hostOrigin || undefined);
+            const resolved = input instanceof URL ? input : new URL(input, base);
+            if (resolved.protocol !== 'https:' && resolved.protocol !== 'http:') {
+                return false;
+            }
+            return trustedOrigins.has(resolved.origin);
+        } catch {
+            return false;
+        }
+    }
+
     private handleMessage(event: MessageEvent): void {
-        // Only the FynnCloud host (our parent window) may talk to us. Without this, any other window
-        // that holds a reference to this frame could inject a token or a file action.
-        if (typeof window !== 'undefined' && window.parent !== window && event.source !== window.parent) return;
+        // Only the FynnCloud host (our parent window) may talk to us. When opened top-level
+        // (window.parent === window), drop all host bridge messages so popups/openers cannot
+        // inject tokens, init context, or file actions.
+        if (typeof window === 'undefined' || window.parent === window || event.source !== window.parent) return;
+
+        // Pin the verified host origin on the first valid parent message and reject mismatches thereafter.
+        const incomingOrigin = this.parseHttpOrigin(event.origin);
+        if (this.trustedHostOrigin) {
+            if (event.origin !== this.trustedHostOrigin) return;
+        } else if (incomingOrigin) {
+            this.trustedHostOrigin = incomingOrigin;
+        }
 
         const data = event.data;
         if (!data || typeof data.type !== 'string') return;
@@ -391,7 +440,8 @@ export class FynnCloudBridge {
 
     private postMessage(msg: Record<string, unknown>): void {
         if (typeof window !== 'undefined' && window.parent && window.parent !== window) {
-            window.parent.postMessage(msg, '*');
+            const targetOrigin = this.trustedHostOrigin ?? '*';
+            window.parent.postMessage(msg, targetOrigin);
         }
     }
 
@@ -478,24 +528,26 @@ export class FynnCloudBridge {
      * at `context.apiBase`) work too.
      */
     async fetch(input: string | URL, init: RequestInit = {}): Promise<Response> {
+        const resolvedUrl = this.resolveUrl(input);
         const callerProvidedAuth = new Headers(init.headers).has('Authorization');
         const isPublicMode = Boolean(this.context.publicMode);
-        let token = isPublicMode ? null : this.context.token;
-        if (!isPublicMode && !token && !callerProvidedAuth) {
+        const shouldAttachToken = !isPublicMode && !callerProvidedAuth && this.isTrustedApiUrl(resolvedUrl);
+
+        let token = shouldAttachToken ? this.context.token : null;
+        if (shouldAttachToken && !token) {
             token = (await this.getToken()).token;
             if (token) this.context.token = token;
         }
 
         const headers = new Headers(init.headers);
-        if (token && !callerProvidedAuth) {
+        if (shouldAttachToken && token) {
             headers.set('Authorization', `Bearer ${token}`);
         }
 
-        const resolvedUrl = this.resolveUrl(input);
         const res = await window.fetch(resolvedUrl, { ...init, headers });
 
         const canRetryBody = typeof ReadableStream === 'undefined' || !(init.body instanceof ReadableStream);
-        if (!isPublicMode && res.status === 401 && !callerProvidedAuth && canRetryBody) {
+        if (shouldAttachToken && res.status === 401 && canRetryBody) {
             try {
                 const refreshed = await this.getToken(true);
                 if (refreshed?.token && refreshed.token !== token) {
@@ -524,7 +576,11 @@ export class FynnCloudBridge {
 
     /** Calls another FynnCloud app's backend through the compatibility-gated cross-app proxy. */
     fetchApp(targetAppId: string, path: string, init: RequestInit = {}): Promise<Response> {
-        const cleanId = encodeURIComponent(targetAppId.trim());
+        const trimmed = targetAppId.trim();
+        if (!trimmed || trimmed === '.' || trimmed === '..') {
+            return Promise.reject(new Error('Invalid targetAppId'));
+        }
+        const cleanId = encodeURIComponent(trimmed);
         const cleanPath = path.startsWith('/') ? path : `/${path}`;
         return this.fetch(`/api/apps/${cleanId}/proxy${cleanPath}`, init);
     }
