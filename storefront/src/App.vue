@@ -10,6 +10,7 @@ import AppDetailView from './components/AppDetailView.vue'
 import AppButton from './components/AppButton.vue'
 import AppIcon from './components/AppIcon.vue'
 import { fetchAppIconSvg } from './components/AppVectorIcon.vue'
+import { fetchAppLocales } from './utils/locales'
 import type { CatalogApp } from './types'
 
 const {
@@ -47,11 +48,14 @@ watch(selectedAppId, (appId) => {
 const displayedApps = computed(() => getFilteredApps(installedAppsMap.value))
 
 const handleInstall = async (app: CatalogApp) => {
-  const iconSvg = await fetchAppIconSvg(app.icon_url, app.id)
+  const [iconSvg, locales] = await Promise.all([
+    fetchAppIconSvg(app.icon_url, app.id),
+    fetchAppLocales(app.locales)
+  ])
   if (installedAppsMap.value.has(app.id)) {
-    requestUpdate(app.id, app.manifest, iconSvg)
+    requestUpdate(app.id, app.manifest, iconSvg, locales)
   } else {
-    requestInstall(app.id, app.manifest, iconSvg)
+    requestInstall(app.id, app.manifest, iconSvg, locales)
   }
 }
 
@@ -203,9 +207,6 @@ const onBeforeLeave = (el: Element) => {
               <h1 class="text-3xl sm:text-4xl font-light tracking-tight text-gray-900 dark:text-white">
                 Apps
               </h1>
-              <p class="mt-1 text-xs sm:text-sm text-gray-500 dark:text-zinc-400">
-                Extend FynnCloud with sandboxed applications and integrations
-              </p>
             </div>
 
             <CategoryFilter
