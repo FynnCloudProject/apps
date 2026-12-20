@@ -191,15 +191,15 @@ export function describeWebhookEvents(events: string[]): string {
   }
   const domains = domainOrder.filter((d) => domainSet.has(d))
   if (domains.length === 1) {
-    return `Subscribes to signed ${domains[0]} events from FynnCloud`
+    return `Syncs ${domains[0]} changes from FynnCloud`
   }
   if (domains.length === 2) {
-    return `Subscribes to signed ${domains[0]} and ${domains[1]} events from FynnCloud`
+    return `Syncs ${domains[0]} and ${domains[1]} changes`
   }
   if (domains.length === 3) {
-    return `Subscribes to signed ${domains[0]}, ${domains[1]}, and ${domains[2]} events from FynnCloud`
+    return `Syncs ${domains[0]}, ${domains[1]}, and ${domains[2]} changes`
   }
-  return 'Subscribes to signed system events from FynnCloud'
+  return 'Receives signed FynnCloud events'
 }
 
 export function getCardCapabilityBadges(manifest?: AppManifest | null): CapabilityBadge[] {

@@ -52,18 +52,32 @@ function generateShades(hexColor: string): Record<number, string> {
 export function applyPrimaryColor(color: string): void {
   if (typeof document === 'undefined' || !color) return
   const root = document.documentElement
-  if (isHexColor(color)) {
-    const shades = generateShades(color)
+  const trimmed = color.trim()
+  if (isHexColor(trimmed)) {
+    const shades = generateShades(trimmed)
     for (const shade of PRIMARY_SHADES) {
       if (shades[shade]) {
         root.style.setProperty(`--color-primary-${shade}`, shades[shade])
       }
     }
-  } else {
+  } else if (/^[a-z0-9-]+$/i.test(trimmed)) {
     for (const shade of PRIMARY_SHADES) {
-      root.style.setProperty(`--color-primary-${shade}`, `var(--color-${color}-${shade})`)
+      root.style.setProperty(`--color-primary-${shade}`, `var(--color-${trimmed}-${shade})`)
     }
   }
+}
+
+function parseHttpOrigin(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null
+  try {
+    const parsed = new URL(raw)
+    if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.origin !== 'null') {
+      return parsed.origin
+    }
+  } catch {
+    // Ignore malformed origin
+  }
+  return null
 }
 
 export function useHostBridge() {
@@ -77,6 +91,7 @@ export function useHostBridge() {
   const activeTheme = ref<'dark' | 'light'>('dark')
   const installedAppsMap = ref<Map<string, InstalledAppInfo>>(new Map())
   const installingAppIds = ref<Set<string>>(new Set())
+  let trustedHostOrigin: string | null = null
 
   const checkIsEmbedded = (): boolean => {
     if (typeof window === 'undefined') return false
@@ -114,11 +129,21 @@ export function useHostBridge() {
   const postToHost = (type: string, payload?: any) => {
     if (typeof window !== 'undefined' && window.parent && window.parent !== window) {
       const cleanPayload = payload !== undefined ? JSON.parse(JSON.stringify(payload)) : undefined
-      window.parent.postMessage({ type, payload: cleanPayload }, '*')
+      window.parent.postMessage({ type, payload: cleanPayload }, trustedHostOrigin ?? '*')
     }
   }
 
   const handleMessage = (event: MessageEvent) => {
+    if (typeof window === 'undefined' || window.parent === window || event.source !== window.parent) {
+      return
+    }
+    const incomingOrigin = parseHttpOrigin(event.origin)
+    if (trustedHostOrigin) {
+      if (event.origin !== trustedHostOrigin) return
+    } else if (incomingOrigin) {
+      trustedHostOrigin = incomingOrigin
+    }
+
     const data = event.data
     if (!data || typeof data.type !== 'string') return
 
@@ -191,25 +216,27 @@ export function useHostBridge() {
     }
   }
 
-  const requestInstall = (appId: string, manifest: any, iconSvg?: string | null) => {
+  const requestInstall = (appId: string, manifest: any, iconSvg?: string | null, locales?: Record<string, any> | null) => {
     installingAppIds.value.add(appId)
     installingAppIds.value = new Set(installingAppIds.value)
 
     postToHost('fynncloud:store:install', {
       appId,
       manifest,
-      iconSvg: iconSvg || undefined
+      iconSvg: iconSvg || undefined,
+      locales: locales || undefined
     })
   }
 
-  const requestUpdate = (appId: string, manifest: any, iconSvg?: string | null) => {
+  const requestUpdate = (appId: string, manifest: any, iconSvg?: string | null, locales?: Record<string, any> | null) => {
     installingAppIds.value.add(appId)
     installingAppIds.value = new Set(installingAppIds.value)
 
     postToHost('fynncloud:store:update', {
       appId,
       manifest,
-      iconSvg: iconSvg || undefined
+      iconSvg: iconSvg || undefined,
+      locales: locales || undefined
     })
   }
 

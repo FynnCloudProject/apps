@@ -47,6 +47,18 @@ watch(selectedAppId, (appId) => {
 
 const displayedApps = computed(() => getFilteredApps(installedAppsMap.value))
 
+const showHeroSpotlight = computed(() => {
+  return !searchQuery.value.trim() && selectedCategory.value === 'all' && featuredApps.value.length > 0
+})
+
+const gridApps = computed(() => {
+  if (!showHeroSpotlight.value || featuredApps.value.length !== 1) {
+    return displayedApps.value
+  }
+  const heroAppId = featuredApps.value[0]?.id
+  return displayedApps.value.filter((app) => app.id !== heroAppId)
+})
+
 const handleInstall = async (app: CatalogApp) => {
   const [iconSvg, locales] = await Promise.all([
     fetchAppIconSvg(app.icon_url, app.id),
@@ -273,12 +285,14 @@ const onBeforeLeave = (el: Element) => {
               @before-leave="onBeforeLeave"
             >
               <HeroSpotlight
-                v-if="!searchQuery && selectedCategory === 'all' && featuredApps.length > 0"
+                v-if="showHeroSpotlight"
                 key="hero-spotlight"
                 data-transition-key="hero-spotlight"
                 class="col-span-full"
                 :apps="featuredApps"
                 :installed-map="installedAppsMap"
+                :is-installing="isInstalling"
+                :host-api-version="hostApiVersion"
                 :is-embedded="isEmbedded"
                 @select-app="selectApp"
                 @install-app="handleInstall"
@@ -286,7 +300,7 @@ const onBeforeLeave = (el: Element) => {
               />
 
               <CatalogAppCard
-                v-for="app in displayedApps"
+                v-for="app in gridApps"
                 :key="app.id"
                 :data-transition-key="app.id"
                 :data-app-id="app.id"

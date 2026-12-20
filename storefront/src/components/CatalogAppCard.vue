@@ -2,7 +2,6 @@
 import { computed } from 'vue'
 import type { CatalogApp, InstalledAppInfo } from '../types'
 import { isCompatible as checkCompatible } from '../utils/compatibility'
-import { getCardCapabilityBadges } from '../utils/capabilities'
 import AppVectorIcon from './AppVectorIcon.vue'
 import AppButton from './AppButton.vue'
 import AppIcon from './AppIcon.vue'
@@ -52,11 +51,6 @@ const isCompatible = computed<boolean | null>(() => {
   if (!props.isEmbedded || !currentHostVersion.value) return null
   return checkCompatible(fynncloudRange.value, currentHostVersion.value)
 })
-
-const MAX_CARD_BADGES = 3
-const allCapabilityBadges = computed(() => getCardCapabilityBadges(props.app?.manifest))
-const visibleCapabilityBadges = computed(() => allCapabilityBadges.value.slice(0, MAX_CARD_BADGES))
-const hiddenCapabilityCount = computed(() => Math.max(0, allCapabilityBadges.value.length - MAX_CARD_BADGES))
 
 const handleCardLinkClick = (e: MouseEvent) => {
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
@@ -189,31 +183,6 @@ const handleCardLinkClick = (e: MouseEvent) => {
     <p class="relative z-10 mt-3.5 text-[13px] text-gray-600 dark:text-zinc-300 line-clamp-2 leading-relaxed min-h-[2.625rem]">
       {{ app.description }}
     </p>
-
-    <div
-      v-if="visibleCapabilityBadges.length > 0"
-      class="relative z-10 mt-auto pt-3 flex flex-wrap items-center gap-1.5"
-    >
-      <span
-        v-for="badge in visibleCapabilityBadges"
-        :key="badge.key"
-        class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium ring-1 ring-inset"
-        :class="
-          badge.highlight
-            ? 'bg-primary-50/90 text-primary-700 ring-primary-500/15 dark:bg-primary-500/12 dark:text-primary-300 dark:ring-primary-400/20'
-            : 'bg-gray-100/85 text-gray-600 ring-gray-500/10 dark:bg-white/[0.05] dark:text-zinc-400 dark:ring-white/[0.08]'
-        "
-      >
-        <AppIcon :name="badge.icon" size="w-3 h-3" />
-        <span>{{ badge.label }}</span>
-      </span>
-      <span
-        v-if="hiddenCapabilityCount > 0"
-        class="inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-medium tabular-nums text-gray-400 dark:text-zinc-500"
-      >
-        +{{ hiddenCapabilityCount }}
-      </span>
-    </div>
 
     <p
       v-if="isCompatible === false && !isInstalled"

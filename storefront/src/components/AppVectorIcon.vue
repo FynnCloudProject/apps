@@ -1,8 +1,10 @@
 <script lang="ts">
+import { sanitizeIconSvg, safeRenderIconSvg } from '../utils/sanitize'
+
 const svgCache = new Map<string, string>()
 
 export async function fetchAppIconSvg(iconUrl?: string | null, appId?: string): Promise<string | null> {
-  const url = iconUrl || (appId ? `/apps/${appId}/icon.svg` : null)
+  const url = iconUrl || (appId ? `/apps/${encodeURIComponent(appId)}/icon.svg` : null)
   if (!url) return null
 
   const cached = svgCache.get(url)
@@ -12,10 +14,8 @@ export async function fetchAppIconSvg(iconUrl?: string | null, appId?: string): 
     const res = await fetch(url)
     if (!res.ok) return null
     const text = await res.text()
-    if (text.includes('<svg')) {
-      let cleaned = text.trim()
-      cleaned = cleaned.replace(/<svg\b([^>]*)\bwidth=["'][^"']*["']/i, '<svg$1')
-      cleaned = cleaned.replace(/<svg\b([^>]*)\bheight=["'][^"']*["']/i, '<svg$1')
+    const cleaned = await sanitizeIconSvg(text)
+    if (cleaned) {
       svgCache.set(url, cleaned)
       return cleaned
     }
@@ -27,7 +27,7 @@ export async function fetchAppIconSvg(iconUrl?: string | null, appId?: string): 
 </script>
 
 <script setup lang="ts">
-import { ref, watch, onMounted, computed } from 'vue'
+import { ref, watch, onMounted, computed, nextTick } from 'vue'
 
 const props = withDefaults(
   defineProps<{
@@ -46,15 +46,23 @@ const props = withDefaults(
 
 const effectiveUrl = computed(() => {
   if (props.iconUrl) return props.iconUrl
-  if (props.appId) return `/apps/${props.appId}/icon.svg`
+  if (props.appId) return `/apps/${encodeURIComponent(props.appId)}/icon.svg`
   return null
 })
 
 const svgContent = ref<string | null>(
   effectiveUrl.value ? svgCache.get(effectiveUrl.value) ?? null : null
 )
+const svgContainerRef = ref<HTMLElement | null>(null)
 const loading = ref(false)
 const error = ref(false)
+
+const renderSvgIntoContainer = () => {
+  if (!svgContainerRef.value || !svgContent.value) return
+  if (!safeRenderIconSvg(svgContainerRef.value, svgContent.value)) {
+    error.value = true
+  }
+}
 
 const loadIcon = async () => {
   const url = effectiveUrl.value
@@ -68,6 +76,8 @@ const loadIcon = async () => {
     svgContent.value = cached
     error.value = false
     loading.value = false
+    await nextTick()
+    renderSvgIntoContainer()
     return
   }
 
@@ -78,6 +88,8 @@ const loadIcon = async () => {
     const cleaned = await fetchAppIconSvg(url)
     if (cleaned) {
       svgContent.value = cleaned
+      await nextTick()
+      renderSvgIntoContainer()
     } else {
       error.value = true
     }
@@ -88,9 +100,16 @@ const loadIcon = async () => {
   }
 }
 
+watch([svgContainerRef, svgContent], () => {
+  renderSvgIntoContainer()
+})
 watch(effectiveUrl, loadIcon)
 onMounted(() => {
-  if (!svgContent.value) loadIcon()
+  if (svgContent.value) {
+    renderSvgIntoContainer()
+  } else {
+    loadIcon()
+  }
 })
 </script>
 
@@ -101,8 +120,8 @@ onMounted(() => {
   >
     <div
       v-if="svgContent && !error"
+      ref="svgContainerRef"
       class="w-full h-full inline-flex items-center justify-center [&>svg]:w-full [&>svg]:h-full [&>svg]:max-w-full [&>svg]:max-h-full"
-      v-html="svgContent"
     />
     <div
       v-else-if="loading"

@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import type { CatalogApp, InstalledAppInfo } from '../types'
 import { getCachedReadmeHtml, fetchReadmeHtml } from '../composables/useCatalog'
+import { safeSetMarkdownHtml } from '../utils/sanitize'
 import { isCompatible as checkCompatible } from '../utils/compatibility'
 import {
   describeWebhookEvents,
@@ -36,7 +37,9 @@ const emit = defineEmits<{
 }>()
 
 const readmeHtml = ref<string>(getCachedReadmeHtml(props.app?.readme_url) ?? '')
+const readmeContainerRef = ref<HTMLElement | null>(null)
 const loadingReadme = ref(false)
+let readmeRenderGen = 0
 const showAllPermissions = ref(false)
 
 const activeImageIndex = ref(0)
@@ -210,32 +213,28 @@ const aiToolsSummary = computed(() => {
   return parts.length > 1 ? `${countLabel} · ${parts.join(', ')}` : countLabel
 })
 
-const aiToolsSubtitle = computed(() => {
-  const ai = aiTools.value
-  if (!ai) return ''
-  if (ai.confirmationCount > 0) {
-    return "Callable by FynnCloud's Ask AI assistant on your behalf. Actions marked for approval pause before running."
-  }
-  if (ai.writeCount === 0) {
-    return "Read-only tools callable by FynnCloud's Ask AI assistant on your behalf."
-  }
-  return "Callable by FynnCloud's Ask AI assistant on your behalf."
-})
-
 const describeFileAction = (action: { role?: string; mode?: string; destination?: string }): string => {
   if (action.role === 'open' && action.mode === 'modal') {
-    return 'Opens files in an overlay editor'
+    return 'Overlay file editor'
   }
   if (action.role === 'open') {
-    return 'Opens files directly from the file browser'
+    return 'Opens files from Files'
   }
   if (action.mode === 'background' && action.destination === 'folder') {
-    return 'Runs in background · Prompts for destination folder'
+    return 'Background action · Destination folder'
   }
   if (action.mode === 'background') {
-    return 'Runs in background from the file context menu'
+    return 'Background file action'
   }
-  return 'Available in the file context menu'
+  return 'File context menu action'
+}
+
+const formatExtensionsMeta = (extensions?: string[]): string | undefined => {
+  if (!Array.isArray(extensions) || extensions.length === 0) return undefined
+  if (extensions.includes('*')) return 'All files'
+  const formatted = extensions.map((ext) => `.${ext}`)
+  if (formatted.length <= 2) return formatted.join(', ')
+  return `${formatted[0]} +${formatted.length - 1}`
 }
 
 const formatAppId = (id: string): string => {
@@ -258,7 +257,9 @@ interface IntegrationItem {
   icon: string
   title: string
   description: string
-  tags: string[]
+  meta?: string
+  metaMono?: boolean
+  metaTitle?: string
   targetAppId?: string
 }
 
@@ -267,27 +268,26 @@ const integrationItems = computed<IntegrationItem[]>(() => {
 
   if (searchHook.value) {
     const label = searchHook.value.label || props.app.name
-    const tags = searchHook.value.label && searchHook.value.label !== props.app.name
-      ? ['⌘K', searchHook.value.label]
-      : ['⌘K']
     items.push({
       key: 'unified-search',
       icon: 'heroicons:magnifying-glass-20-solid',
       title: 'Unified Search',
-      description: `Search ${label} content directly from FynnCloud's global search`,
-      tags
+      description: `Global search for ${label}`,
+      meta: '⌘K',
+      metaMono: true
     })
   }
 
   for (const action of fileActions.value) {
+    const exts = Array.isArray(action.extensions) ? action.extensions : []
     items.push({
       key: `fa-${action.id}`,
       icon: 'heroicons:document-text-20-solid',
       title: action.label,
       description: describeFileAction(action),
-      tags: Array.isArray(action.extensions)
-        ? action.extensions.map((ext: string) => (ext === '*' ? 'All files' : `.${ext}`))
-        : []
+      meta: formatExtensionsMeta(exts),
+      metaMono: !exts.includes('*'),
+      metaTitle: exts.length > 2 ? exts.map((e: string) => `.${e}`).join(', ') : undefined
     })
   }
 
@@ -296,8 +296,9 @@ const integrationItems = computed<IntegrationItem[]>(() => {
       key: `nf-${nf.id}`,
       icon: 'heroicons:document-plus-20-solid',
       title: `New ${nf.label}`,
-      description: 'Adds creation shortcut to the "New" menu',
-      tags: nf.extension ? [`.${nf.extension}`] : []
+      description: 'Adds shortcut to the "New" menu',
+      meta: nf.extension ? `.${nf.extension}` : undefined,
+      metaMono: true
     })
   }
 
@@ -307,8 +308,9 @@ const integrationItems = computed<IntegrationItem[]>(() => {
       key: `comp-${comp.app}`,
       icon: 'heroicons:link-20-solid',
       title: `Connects with ${knownApp?.name || formatAppId(comp.app)}`,
-      description: `${comp.optional === false ? 'Required' : 'Optional'} · ${comp.access === 'write' ? 'Read & write' : 'Read'}`,
-      tags: [comp.version],
+      description: `${comp.access === 'write' ? 'Read & write' : 'Read-only'} integration`,
+      meta: comp.optional === false ? 'Required' : 'Optional',
+      metaTitle: comp.version || undefined,
       targetAppId: knownApp ? knownApp.id : undefined
     })
   }
@@ -318,48 +320,53 @@ const integrationItems = computed<IntegrationItem[]>(() => {
       key: 'public-pages',
       icon: 'heroicons:globe-alt-20-solid',
       title: 'Public pages',
-      description: 'Serves guest-accessible pages inside FynnCloud without requiring sign-in',
-      tags: [`/p/${props.app.id}/*`]
+      description: 'Guest-accessible shared pages',
+      meta: `/p/${props.app.id}/*`,
+      metaMono: true
     })
-  }
-
-  if (publicPaths.value.length > 0) {
+  } else if (publicPaths.value.length > 0) {
     items.push({
       key: 'gateway-paths',
       icon: 'heroicons:arrows-right-left-20-solid',
       title: 'Public gateway',
-      description: "Forwards requests under exposed paths to the app's own authentication",
-      tags: publicPaths.value
+      description: 'Exposes app-authenticated routes',
+      meta: publicPaths.value.length === 1 ? publicPaths.value[0] : `${publicPaths.value.length} paths`,
+      metaMono: publicPaths.value.length === 1,
+      metaTitle: publicPaths.value.join(', ')
     })
   }
 
-  if (nativeConfig.value && nativeConfig.value.redirectUris.length > 0) {
-    items.push({
-      key: 'native-oauth',
-      icon: 'heroicons:device-phone-mobile-20-solid',
-      title: 'Native app sign-in',
-      description: 'Authenticates mobile or desktop companion apps via OAuth 2.0 PKCE',
-      tags: nativeConfig.value.redirectUris
-    })
-  }
-
-  if (nativeConfig.value && nativeConfig.value.pushGateways.length > 0) {
-    items.push({
-      key: 'native-push',
-      icon: 'heroicons:bell-alert-20-solid',
-      title: 'Push notification relay',
-      description: 'Delivers zero-knowledge push alerts through custom relay gateways',
-      tags: nativeConfig.value.pushGateways
-    })
+  if (nativeConfig.value) {
+    const hasOAuth = nativeConfig.value.redirectUris.length > 0
+    const hasPush = nativeConfig.value.pushGateways.length > 0
+    if (hasOAuth || hasPush) {
+      const desc =
+        hasOAuth && hasPush
+          ? 'OAuth sign-in & push notifications'
+          : hasOAuth
+            ? 'OAuth 2.0 PKCE sign-in'
+            : 'Zero-knowledge push relay'
+      const meta = hasOAuth && hasPush ? 'OAuth · Push' : hasOAuth ? 'OAuth' : 'Push'
+      items.push({
+        key: 'native-companion',
+        icon: 'heroicons:device-phone-mobile-20-solid',
+        title: 'Companion apps',
+        description: desc,
+        meta,
+        metaTitle: [...nativeConfig.value.redirectUris, ...nativeConfig.value.pushGateways].join(', ')
+      })
+    }
   }
 
   if (webhooksConfig.value) {
+    const count = webhooksConfig.value.events.length
     items.push({
       key: 'webhooks',
       icon: 'heroicons:bolt-20-solid',
       title: 'Event webhooks',
       description: describeWebhookEvents(webhooksConfig.value.events),
-      tags: webhooksConfig.value.events
+      meta: `${count} ${count === 1 ? 'event' : 'events'}`,
+      metaTitle: webhooksConfig.value.events.join(', ')
     })
   }
 
@@ -398,6 +405,20 @@ const processedReadmeHtml = computed(() => {
   if (props.app?.category?.toLowerCase() === 'developer') return readmeHtml.value
   return stripLocalDevSection(readmeHtml.value)
 })
+
+watch(
+  [readmeContainerRef, processedReadmeHtml],
+  async ([el, html]) => {
+    if (!el) return
+    const gen = ++readmeRenderGen
+    if (!html) {
+      el.replaceChildren()
+      return
+    }
+    await safeSetMarkdownHtml(el, html, () => gen !== readmeRenderGen || el !== readmeContainerRef.value)
+  },
+  { immediate: true, flush: 'post' }
+)
 
 const hasMeaningfulReadme = computed<boolean>(() => {
   const html = processedReadmeHtml.value
@@ -484,6 +505,15 @@ const technicalEndpoints = computed(() => {
   }
   if (publicPagesEnabled.value) {
     rows.push({ label: 'Public pages', path: `/p/${props.app.id}/*` })
+  }
+  if (publicPaths.value.length > 0) {
+    rows.push({ label: 'Public gateway', path: publicPaths.value.join(', ') })
+  }
+  if (nativeConfig.value?.redirectUris.length) {
+    rows.push({ label: 'OAuth redirect', path: nativeConfig.value.redirectUris.join(', ') })
+  }
+  if (nativeConfig.value?.pushGateways.length) {
+    rows.push({ label: 'Push relay', path: nativeConfig.value.pushGateways.join(', ') })
   }
   return rows
 })
@@ -696,7 +726,11 @@ onUnmounted(() => {
                dark:shadow-[inset_0_1px_2px_rgba(255,255,255,0.05),0_18px_40px_-14px_rgba(0,0,0,0.6)]"
       >
         <div
-          class="pointer-events-none absolute -top-20 -left-16 w-72 h-72 rounded-full bg-primary-500/12 dark:bg-primary-500/18 blur-3xl"
+          class="pointer-events-none absolute inset-0 hero-spotlight-glow"
+          aria-hidden="true"
+        />
+        <div
+          class="pointer-events-none absolute inset-x-10 top-0 h-px bg-linear-to-r from-transparent via-primary-500/20 to-transparent dark:via-white/12"
           aria-hidden="true"
         />
         <div
@@ -901,9 +935,9 @@ onUnmounted(() => {
 
             <div
               v-else-if="hasMeaningfulReadme"
+              ref="readmeContainerRef"
               key="html"
               class="markdown-prose detail-prose"
-              v-html="processedReadmeHtml"
             />
 
             <p
@@ -916,193 +950,178 @@ onUnmounted(() => {
           </Transition>
         </section>
 
-        <!-- Ask AI Tools -->
+        <!-- Ask AI Tools (compact unified 2-column grid) -->
         <section
           v-if="aiTools"
           id="ask-ai-tools"
           aria-labelledby="ai-tools-heading"
-          class="space-y-3 scroll-mt-20"
+          class="space-y-2.5 scroll-mt-20"
         >
-          <div class="space-y-1">
-            <div class="flex flex-wrap items-baseline justify-between gap-2">
-              <div class="flex items-center gap-2">
-                <AppIcon name="heroicons:sparkles-20-solid" size="w-4 h-4" class="text-primary-600 dark:text-primary-400" />
-                <h2 id="ai-tools-heading" class="text-lg font-normal tracking-tight text-gray-900 dark:text-zinc-100">
-                  Ask AI tools
-                </h2>
-              </div>
-              <span class="text-xs text-gray-500 dark:text-zinc-400 tabular-nums">
-                {{ aiToolsSummary }}
-              </span>
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <AppIcon name="heroicons:sparkles-20-solid" size="w-4 h-4" class="text-primary-600 dark:text-primary-400" />
+              <h2 id="ai-tools-heading" class="text-base font-normal tracking-tight text-gray-900 dark:text-zinc-100">
+                Ask AI tools
+              </h2>
             </div>
-            <p class="text-xs text-gray-500 dark:text-zinc-400 leading-relaxed">
-              {{ aiToolsSubtitle }}
-            </p>
+            <span class="text-xs text-gray-500 dark:text-zinc-400 tabular-nums">
+              {{ aiToolsSummary }}
+            </span>
           </div>
 
           <ul
             role="list"
-            class="rounded-2xl overflow-clip border border-gray-200/85 dark:border-zinc-800/90 bg-white dark:bg-zinc-900/70 shadow-2xs divide-y divide-gray-200/70 dark:divide-white/[0.06]"
+            class="detail-grid-2 rounded-2xl overflow-clip border border-gray-200/85 dark:border-zinc-800/90 bg-white dark:bg-zinc-900/70 shadow-2xs"
           >
             <li
               v-for="tool in aiTools.tools"
               :key="tool.name"
-              class="p-4 space-y-2.5"
+              class="px-3.5 py-3 flex flex-col gap-1 min-w-0"
             >
-              <div class="flex flex-wrap items-start justify-between gap-2">
-                <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 min-w-0">
-                  <span class="text-[13px] font-medium text-gray-900 dark:text-zinc-100">
+              <div class="flex items-center justify-between gap-2 min-w-0">
+                <div class="flex items-center gap-2 min-w-0">
+                  <AppIcon
+                    :name="tool.sideEffect === 'write' ? 'heroicons:pencil-square-20-solid' : 'heroicons:eye-20-solid'"
+                    size="w-3.5 h-3.5"
+                    :class="tool.sideEffect === 'write' ? 'text-amber-500 dark:text-amber-400' : 'text-gray-400 dark:text-zinc-500'"
+                  />
+                  <span class="text-[13px] font-medium text-gray-900 dark:text-zinc-100 truncate">
                     {{ tool.title }}
                   </span>
-                  <code class="text-[11px] font-mono text-gray-400 dark:text-zinc-500">
-                    {{ tool.name }}
-                  </code>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-                  <span
-                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium ring-1 ring-inset"
-                    :class="
-                      tool.sideEffect === 'write'
-                        ? 'bg-amber-50 text-amber-700 ring-amber-600/15 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-400/20'
-                        : 'bg-gray-100/90 text-gray-600 ring-gray-500/10 dark:bg-white/[0.06] dark:text-zinc-300 dark:ring-white/[0.08]'
-                    "
-                  >
-                    <AppIcon
-                      :name="tool.sideEffect === 'write' ? 'heroicons:pencil-square-20-solid' : 'heroicons:eye-20-solid'"
-                      size="w-3 h-3"
-                    />
-                    <span>{{ tool.sideEffect === 'write' ? 'Write' : 'Read' }}</span>
-                  </span>
-
-                  <span
-                    v-if="tool.requiresConfirmation"
-                    class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-primary-50 text-primary-700 ring-1 ring-inset ring-primary-600/15 dark:bg-primary-500/10 dark:text-primary-300 dark:ring-primary-400/20"
-                  >
-                    <AppIcon name="heroicons:shield-check-20-solid" size="w-3 h-3" />
-                    <span>Asks approval</span>
-                  </span>
-                </div>
+                <span
+                  class="text-[11px] shrink-0 whitespace-nowrap"
+                  :class="
+                    tool.sideEffect === 'write'
+                      ? 'text-amber-600/90 dark:text-amber-400/90'
+                      : 'text-gray-400 dark:text-zinc-500'
+                  "
+                >
+                  {{ tool.sideEffect === 'write' ? (tool.requiresConfirmation ? 'Write · Approval' : 'Write') : 'Read' }}
+                </span>
               </div>
 
-              <p class="text-xs text-gray-600 dark:text-zinc-400 leading-relaxed">
+              <p
+                class="text-xs text-gray-500 dark:text-zinc-400 leading-snug line-clamp-2 pl-5.5"
+                :title="tool.description"
+              >
                 {{ tool.description }}
               </p>
 
               <details
                 v-if="tool.params.length > 0"
                 :key="`${app.id}-${tool.name}`"
-                class="tool-params-details"
+                class="tool-params-details pl-5.5 pt-0.5"
               >
                 <summary
-                  class="tool-params-summary min-h-6 py-0.5 text-[11px] font-medium text-gray-500 hover:text-gray-900 dark:text-zinc-400 dark:hover:text-zinc-200 transition-colors select-none rounded-md focus-visible:outline-2 focus-visible:outline-primary-500 focus-visible:outline-offset-2"
+                  class="tool-params-summary min-h-5 text-[11px] text-gray-400 hover:text-gray-800 dark:text-zinc-500 dark:hover:text-zinc-200 transition-colors select-none rounded focus-visible:outline-2 focus-visible:outline-primary-500 focus-visible:outline-offset-2"
                 >
                   <span>
-                    {{ tool.params.length }} {{ tool.params.length === 1 ? 'parameter' : 'parameters' }}<template v-if="tool.requiredCount > 0"> · {{ tool.requiredCount }} required</template>
+                    {{ tool.params.length }} {{ tool.params.length === 1 ? 'param' : 'params' }}<template v-if="tool.requiredCount > 0"> · {{ tool.requiredCount }} required</template>
                   </span>
                 </summary>
 
-                <dl
-                  class="mt-2.5 rounded-xl border border-gray-200/75 dark:border-white/[0.06] bg-gray-50/80 dark:bg-zinc-950/60 divide-y divide-gray-200/60 dark:divide-white/[0.05]"
-                >
-                  <div
-                    v-for="param in tool.params"
-                    :key="param.name"
-                    class="px-3 py-2.5 space-y-1"
+                <div class="mt-2 space-y-1.5">
+                  <code class="block text-[10.5px] font-mono text-gray-400 dark:text-zinc-500">
+                    {{ tool.name }}
+                  </code>
+                  <dl
+                    class="rounded-xl border border-gray-200/75 dark:border-white/[0.06] bg-gray-50/80 dark:bg-zinc-950/60 divide-y divide-gray-200/60 dark:divide-white/[0.05]"
                   >
-                    <dt class="flex flex-wrap items-center gap-1.5">
-                      <code class="text-[11px] font-mono font-medium text-gray-900 dark:text-zinc-100">
-                        {{ param.name }}
-                      </code>
-                      <span class="px-1.5 py-0.5 rounded bg-gray-200/70 dark:bg-white/[0.07] text-[10px] font-mono text-gray-600 dark:text-zinc-300">
-                        {{ param.typeLabel }}
-                      </span>
-                      <span
-                        v-if="param.required"
-                        class="text-[10px] font-medium text-amber-700 dark:text-amber-300"
-                      >
-                        required
-                      </span>
-                    </dt>
-                    <dd class="space-y-1.5">
-                      <p v-if="param.description" class="text-[11px] text-gray-500 dark:text-zinc-400 leading-relaxed">
-                        {{ param.description }}
-                      </p>
-                      <div v-if="param.enumValues.length > 0" class="flex flex-wrap items-center gap-1">
-                        <span class="text-[10px] text-gray-400 dark:text-zinc-500 mr-0.5">Values:</span>
-                        <code
-                          v-for="val in param.enumValues"
-                          :key="val"
-                          class="px-1.5 py-0.5 rounded bg-white dark:bg-white/[0.05] border border-gray-200/80 dark:border-white/[0.08] text-[10px] font-mono text-gray-600 dark:text-zinc-300"
-                        >
-                          {{ val }}
+                    <div
+                      v-for="param in tool.params"
+                      :key="param.name"
+                      class="px-2.5 py-2 space-y-0.5"
+                    >
+                      <dt class="flex flex-wrap items-baseline gap-1.5">
+                        <code class="text-[11px] font-mono font-medium text-gray-900 dark:text-zinc-100">
+                          {{ param.name }}
                         </code>
-                      </div>
-                    </dd>
-                  </div>
-                </dl>
+                        <span class="text-[10px] font-mono text-gray-400 dark:text-zinc-500">
+                          {{ param.typeLabel }}
+                        </span>
+                        <span
+                          v-if="param.required"
+                          class="text-[10px] font-medium text-amber-600 dark:text-amber-400"
+                        >
+                          required
+                        </span>
+                      </dt>
+                      <dd class="space-y-1">
+                        <p v-if="param.description" class="text-[11px] text-gray-500 dark:text-zinc-400 leading-snug">
+                          {{ param.description }}
+                        </p>
+                        <div v-if="param.enumValues.length > 0" class="flex flex-wrap items-center gap-1">
+                          <span class="text-[10px] text-gray-400 dark:text-zinc-500">Values:</span>
+                          <code
+                            v-for="val in param.enumValues"
+                            :key="val"
+                            class="text-[10px] font-mono text-gray-600 dark:text-zinc-300"
+                          >
+                            {{ val }}
+                          </code>
+                        </div>
+                      </dd>
+                    </div>
+                  </dl>
+                </div>
               </details>
             </li>
           </ul>
         </section>
 
-        <!-- Translucent Bento Integration Tiles -->
+        <!-- Works with FynnCloud (matching compact 2-column grid) -->
         <section
           v-if="hasIntegrationDetails"
           id="works-with-fynncloud"
-          class="space-y-3 scroll-mt-20"
+          class="space-y-2.5 scroll-mt-20"
         >
-          <h2 class="text-lg font-normal tracking-tight text-gray-900 dark:text-zinc-100">
+          <h2 class="text-base font-normal tracking-tight text-gray-900 dark:text-zinc-100">
             Works with FynnCloud
           </h2>
 
-          <div
-            :class="integrationItems.length > 1 ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : 'grid grid-cols-1 gap-3'"
+          <ul
+            role="list"
+            class="detail-grid-2 rounded-2xl overflow-clip border border-gray-200/85 dark:border-zinc-800/90 bg-white dark:bg-zinc-900/70 shadow-2xs"
           >
-            <div
+            <li
               v-for="item in integrationItems"
               :key="item.key"
-              class="rounded-xl p-4 flex flex-col justify-between gap-3
-                     border border-gray-200/85 dark:border-zinc-800/90
-                     bg-white dark:bg-zinc-900/70
-                     shadow-2xs"
+              class="px-3.5 py-3 flex flex-col gap-1 min-w-0"
             >
-              <div class="flex items-start gap-2.5 min-w-0">
-                <div
-                  class="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center bg-gray-100/90 dark:bg-white/[0.06] text-gray-500 dark:text-zinc-400 mt-0.5"
-                >
-                  <AppIcon :name="item.icon" size="w-3.5 h-3.5" />
-                </div>
-                <div class="min-w-0 flex-1">
-                  <div class="text-[13px] font-medium text-gray-900 dark:text-zinc-100">
+              <div class="flex items-center justify-between gap-2 min-w-0">
+                <div class="flex items-center gap-2 min-w-0">
+                  <AppIcon :name="item.icon" size="w-3.5 h-3.5" class="text-gray-400 dark:text-zinc-500" />
+                  <div class="text-[13px] font-medium text-gray-900 dark:text-zinc-100 truncate">
                     <a
                       v-if="item.targetAppId"
                       :href="`/app/${item.targetAppId}`"
-                      class="inline-flex items-center gap-1 hover:text-primary-600 dark:hover:text-primary-400 transition-colors focus-visible:outline-2 focus-visible:outline-primary-500 focus-visible:outline-offset-2 rounded"
+                      class="inline-flex items-center gap-0.5 hover:text-primary-600 dark:hover:text-primary-400 transition-colors focus-visible:outline-2 focus-visible:outline-primary-500 focus-visible:outline-offset-2 rounded"
                       @click="handleAppLinkClick($event, item.targetAppId)"
                     >
-                      <span>{{ item.title }}</span>
+                      <span class="truncate">{{ item.title }}</span>
                       <AppIcon name="heroicons:chevron-right-20-solid" size="w-3.5 h-3.5" class="text-gray-400 dark:text-zinc-500" />
                     </a>
                     <template v-else>{{ item.title }}</template>
                   </div>
-                  <div class="text-xs text-gray-500 dark:text-zinc-400 mt-0.5 leading-relaxed">
-                    {{ item.description }}
-                  </div>
                 </div>
+
+                <span
+                  v-if="item.meta"
+                  :title="item.metaTitle"
+                  class="text-[11px] text-gray-400 dark:text-zinc-500 shrink-0 truncate max-w-[42%]"
+                  :class="item.metaMono ? 'font-mono' : ''"
+                >
+                  {{ item.meta }}
+                </span>
               </div>
 
-              <div v-if="item.tags.length > 0" class="flex flex-wrap gap-1.5">
-                <code
-                  v-for="tag in item.tags"
-                  :key="tag"
-                  class="px-2 py-0.5 rounded-md bg-gray-100/90 dark:bg-white/[0.06] text-[11px] font-mono text-gray-600 dark:text-zinc-300 break-all"
-                >
-                  {{ tag }}
-                </code>
-              </div>
-            </div>
-          </div>
+              <p class="text-xs text-gray-500 dark:text-zinc-400 leading-snug pl-5.5">
+                {{ item.description }}
+              </p>
+            </li>
+          </ul>
         </section>
       </div>
 

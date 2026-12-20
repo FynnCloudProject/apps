@@ -144,6 +144,22 @@ export interface CatalogAppRelease {
   manifest: AppManifest
 }
 
+export interface AppLocaleFileAction {
+  label: string
+}
+
+export interface AppLocaleNewFileHook {
+  label?: string
+  default_filename?: string
+}
+
+export interface AppLocaleBundle {
+  hooks: {
+    file_actions?: Record<string, AppLocaleFileAction>
+    new_file?: Record<string, AppLocaleNewFileHook>
+  }
+}
+
 export interface CatalogApp {
   id: string
   name: string
@@ -157,6 +173,7 @@ export interface CatalogApp {
   hero_url: string | null
   hero_dimensions: { width: number; height: number } | null
   gallery: string[]
+  locales?: Record<string, string>
   readme_url: string | null
   image?: string
   digest?: string | null

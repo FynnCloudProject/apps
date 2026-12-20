@@ -29,6 +29,7 @@
 }
 
 :root {
+  --in-oklab: ;
   --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-spring-in: cubic-bezier(0.4, 0, 1, 1);
   --duration-layout: 300ms;
@@ -36,6 +37,78 @@
   --scrollbar-thumb: rgba(156, 163, 175, 0.4);
   --scrollbar-thumb-hover: rgba(107, 114, 128, 0.7);
   --scrollbar-track: transparent;
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  :root {
+    --in-oklab: in oklab;
+  }
+}
+
+.hero-spotlight-glow {
+  background:
+    radial-gradient(
+      ellipse 90% 130% at 8% -12% var(--in-oklab),
+      color-mix(in oklab, var(--color-primary-500) 8%, transparent) 0%,
+      color-mix(in oklab, var(--color-primary-500) 3.5%, transparent) 36%,
+      color-mix(in oklab, var(--color-primary-500) 1%, transparent) 64%,
+      transparent 84%
+    ),
+    radial-gradient(
+      ellipse 75% 110% at 92% 108% var(--in-oklab),
+      color-mix(in oklab, var(--color-primary-500) 6%, transparent) 0%,
+      color-mix(in oklab, var(--color-primary-500) 2%, transparent) 46%,
+      transparent 78%
+    );
+}
+
+.dark .hero-spotlight-glow {
+  background:
+    radial-gradient(
+      ellipse 90% 130% at 8% -12% var(--in-oklab),
+      color-mix(in oklab, var(--color-primary-500) 13%, transparent) 0%,
+      color-mix(in oklab, var(--color-primary-500) 5.5%, transparent) 36%,
+      color-mix(in oklab, var(--color-primary-500) 1.5%, transparent) 64%,
+      transparent 84%
+    ),
+    radial-gradient(
+      ellipse 75% 110% at 92% 108% var(--in-oklab),
+      color-mix(in oklab, var(--color-primary-500) 8%, transparent) 0%,
+      color-mix(in oklab, var(--color-primary-500) 2.5%, transparent) 46%,
+      transparent 78%
+    );
+}
+
+.detail-grid-2 {
+  --detail-grid-divider: color-mix(in oklab, var(--color-gray-200) 70%, transparent);
+  display: grid;
+  grid-template-columns: 1fr;
+}
+
+.dark .detail-grid-2 {
+  --detail-grid-divider: rgb(255 255 255 / 0.06);
+}
+
+.detail-grid-2 > * + * {
+  border-top: 1px solid var(--detail-grid-divider);
+}
+
+@media (min-width: 640px) {
+  .detail-grid-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .detail-grid-2 > :nth-child(2) {
+    border-top-width: 0;
+  }
+
+  .detail-grid-2 > :nth-child(even) {
+    border-left: 1px solid var(--detail-grid-divider);
+  }
+
+  .detail-grid-2 > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
 }
 
 html.dark,
