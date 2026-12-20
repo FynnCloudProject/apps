@@ -12,11 +12,13 @@
     "@fontsource-variable/inter": "^5.3.0",
     "@fontsource-variable/quicksand": "^5.3.0",
     "@heroicons/vue": "^2.2.0",
+    "dompurify": "^3.5.1",
     "marked": "^15.0.7",
     "vue": "^3.5.13"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.3",
+    "@types/dompurify": "^3.0.5",
     "@vitejs/plugin-vue": "^5.2.1",
     "tailwind-corner-smoothing": "^1.2.0",
     "tailwindcss": "^4.3.3",
