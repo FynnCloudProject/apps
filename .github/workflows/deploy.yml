@@ -36,9 +36,10 @@ jobs:
           npm --prefix storefront ci
 
       - name: Auto-pin unpinned image digests
-        # TODO: Remove --skip-unresolved once app-calendar:1.0.0 and app-demo:1.0.0 are pushed to GHCR
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          node scripts/pin-digests.js --skip-unresolved
+          node scripts/pin-digests.js
           if ! git diff --quiet -- 'apps/*/manifest.json'; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -48,8 +49,9 @@ jobs:
           fi
 
       - name: Build Catalog & Storefront
-        # TODO: Remove --allow-unresolved-digest once app-calendar:1.0.0 and app-demo:1.0.0 are pushed to GHCR
-        run: node scripts/build-catalog.js --allow-unresolved-digest && npm --prefix storefront run build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/build-catalog.js && npm --prefix storefront run build
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
