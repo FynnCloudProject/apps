@@ -156,7 +156,7 @@ const handleClick = (e: MouseEvent) => {
   >
     <div
       v-if="variant !== 'ghost' && variant !== 'clear'"
-      class="absolute inset-0 bg-gradient-to-b via-90% transition-all duration-150 ease-out"
+      class="absolute inset-0 bg-gradient-to-b bg-origin-border via-90% transition-all duration-150 ease-out"
       :class="[
         variantClasses,
         roundedClass,

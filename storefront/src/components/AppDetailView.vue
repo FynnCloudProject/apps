@@ -720,7 +720,7 @@ onUnmounted(() => {
       <section
         class="relative overflow-clip rounded-2xl px-5 py-5 sm:px-7 sm:py-6
                border border-gray-200/90 dark:border-zinc-800/90
-               bg-linear-to-br from-white via-white to-primary-50/70
+               bg-linear-to-br bg-origin-border from-white via-white to-primary-50/70
                dark:from-zinc-900/95 dark:via-zinc-900/90 dark:to-primary-950/35
                shadow-[inset_0_1px_2px_rgba(255,255,255,0.7),0_4px_16px_-4px_rgba(0,0,0,0.06)]
                dark:shadow-[inset_0_1px_2px_rgba(255,255,255,0.05),0_18px_40px_-14px_rgba(0,0,0,0.6)]"
@@ -745,7 +745,7 @@ onUnmounted(() => {
             <!-- 3D Specular App Icon Tile -->
             <div
               class="w-16 h-16 sm:w-18 sm:h-18 rounded-2xl shrink-0 flex items-center justify-center
-                     bg-linear-to-b from-white to-primary-200/85 dark:from-neutral-800 dark:to-primary-950
+                     bg-linear-to-b bg-origin-border from-white to-primary-200/85 dark:from-neutral-800 dark:to-primary-950
                      border-[0.5px] border-primary-200/70 dark:border-white/[0.06]
                      shadow-[inset_0_2px_3px_rgba(255,255,255,0.9),0_8px_20px_-4px_rgba(0,0,0,0.12)]
                      dark:shadow-[inset_0_1px_2px_rgba(255,255,255,0.15),0_10px_24px_-4px_rgba(0,0,0,0.55)]
@@ -847,20 +847,27 @@ onUnmounted(() => {
         >
           <div class="relative p-2.5 sm:p-3 select-none group">
             <div
-              class="relative overflow-clip rounded-lg ring-1 ring-black/[0.08] dark:ring-white/[0.08] shadow-xs bg-neutral-950 flex items-center justify-center cursor-zoom-in"
+              class="relative grid aspect-[16/10] w-full max-h-[560px] overflow-clip rounded-lg ring-1 ring-black/[0.08] dark:ring-white/[0.08] shadow-xs bg-gray-100 dark:bg-neutral-950 cursor-zoom-in"
               @click="openLightbox(activeImageIndex)"
             >
-              <Transition name="detail-screenshot" mode="out-in">
-                <img
-                  :key="activeImageIndex"
-                  :src="allImages[activeImageIndex]"
-                  :alt="`${app.name} screenshot ${activeImageIndex + 1}`"
-                  :fetchpriority="activeImageIndex === 0 ? 'high' : undefined"
-                  :width="activeImageIndex === 0 && app.hero_dimensions ? app.hero_dimensions.width : undefined"
-                  :height="activeImageIndex === 0 && app.hero_dimensions ? app.hero_dimensions.height : undefined"
-                  class="w-full h-auto max-h-[560px] object-contain block"
-                />
-              </Transition>
+              <img
+                v-for="(img, idx) in allImages"
+                :key="img"
+                :src="img"
+                :alt="idx === activeImageIndex ? `${app.name} screenshot ${idx + 1}` : ''"
+                :aria-hidden="idx !== activeImageIndex"
+                :fetchpriority="idx === 0 ? 'high' : 'low'"
+                decoding="async"
+                :width="idx === 0 && app.hero_dimensions ? app.hero_dimensions.width : undefined"
+                :height="idx === 0 && app.hero_dimensions ? app.hero_dimensions.height : undefined"
+                class="col-start-1 row-start-1 w-full h-full object-contain block
+                       transition-opacity motion-reduce:transition-none"
+                :class="
+                  idx === activeImageIndex
+                    ? 'opacity-100 z-10 duration-250 ease-out delay-0'
+                    : 'opacity-0 z-0 pointer-events-none duration-0 delay-250'
+                "
+              />
             </div>
 
             <button

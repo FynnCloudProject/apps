@@ -153,10 +153,23 @@ export interface AppLocaleNewFileHook {
   default_filename?: string
 }
 
+export interface AppLocaleSearchHook {
+  label: string
+}
+
+export interface AppLocaleAITool {
+  status_label?: string
+  confirmation_title?: string
+  confirm_label?: string
+  field_labels?: Record<string, string>
+}
+
 export interface AppLocaleBundle {
   hooks: {
     file_actions?: Record<string, AppLocaleFileAction>
     new_file?: Record<string, AppLocaleNewFileHook>
+    search?: AppLocaleSearchHook
+    ai_tools?: Record<string, AppLocaleAITool>
   }
 }
 

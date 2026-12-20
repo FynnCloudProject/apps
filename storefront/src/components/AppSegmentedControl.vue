@@ -263,7 +263,7 @@ const innerRadiusClass = computed(() => {
         innerRadiusClass,
         isGlass
           ? 'bg-white dark:bg-white/[0.14] shadow-xs border border-black/[0.04] dark:border-white/10'
-          : 'bg-linear-to-b via-90% from-white to-zinc-100 dark:from-zinc-700/95 dark:to-zinc-800 border-[0.5px] border-zinc-300/90 dark:border-zinc-600/60 shadow-[inset_0_1px_2px_rgba(255,255,255,0.6),0_1px_3px_rgba(0,0,0,0.08)] dark:shadow-[inset_0_1px_2px_rgba(255,255,255,0.08),0_2px_5px_rgba(0,0,0,0.35)]'
+          : 'bg-linear-to-b bg-origin-border via-90% from-white to-zinc-100 dark:from-zinc-700/95 dark:to-zinc-800 border-[0.5px] border-zinc-300/90 dark:border-zinc-600/60 shadow-[inset_0_1px_2px_rgba(255,255,255,0.6),0_1px_3px_rgba(0,0,0,0.08)] dark:shadow-[inset_0_1px_2px_rgba(255,255,255,0.08),0_2px_5px_rgba(0,0,0,0.35)]'
       ]"
       :style="sliderStyle"
     />

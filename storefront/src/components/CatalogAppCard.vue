@@ -93,7 +93,7 @@ const handleCardLinkClick = (e: MouseEvent) => {
         <!-- 3D Specular App Icon Tile -->
         <div
           class="w-12 h-12 rounded-xl shrink-0 flex items-center justify-center
-                 bg-linear-to-b from-white to-primary-200/85 dark:from-neutral-800 dark:to-primary-950
+                 bg-linear-to-b bg-origin-border from-white to-primary-200/85 dark:from-neutral-800 dark:to-primary-950
                  border-[0.5px] border-primary-200/70 dark:border-white/[0.06]
                  shadow-[inset_0_2px_3px_rgba(255,255,255,0.9),0_6px_14px_-2px_rgba(0,0,0,0.12)]
                  dark:shadow-[inset_0_1px_2px_rgba(255,255,255,0.14),0_6px_14px_-2px_rgba(0,0,0,0.45)]
