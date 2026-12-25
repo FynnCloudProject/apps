@@ -12,7 +12,7 @@
     "fynncloud": ">=1.0.0 <2.0.0"
   },
   "runtime": {
-    "image": "ghcr.io/fynncloudproject/app-talk:1.0.15",
+    "image": "ghcr.io/fynncloudproject/app-talk:1.0.15@sha256:7b8255c42bdf9bd0abbaca12baea80c83751ef40f517cfccfafc4df96703e626",
     "port": 8080,
     "architectures": [
       "amd64",
