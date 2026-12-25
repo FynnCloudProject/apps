@@ -37,5 +37,25 @@
         }
       }
     }
+  },
+  "notifications": {
+    "topics": {
+      "direct_messages": {
+        "label": "Direktnachrichten",
+        "description": "Neue 1:1-Nachrichten in Talk"
+      },
+      "mentions": {
+        "label": "Erwähnungen & Antworten",
+        "description": "Direkte @Erwähnungen, @all-Hinweise und Antworten auf deine Nachrichten"
+      },
+      "channel_messages": {
+        "label": "Kanalnachrichten",
+        "description": "Neue Nachrichten in Kanälen mit allen Benachrichtigungen"
+      },
+      "calls": {
+        "label": "Anrufe & Meetings",
+        "description": "Eingehende Audio-/Videoanrufe und Hinweise zu Kanal-Meetings"
+      }
+    }
   }
 }

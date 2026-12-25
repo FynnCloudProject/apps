@@ -3,7 +3,7 @@
   "manifest_version": 1,
   "id": "talk",
   "name": "Talk",
-  "version": "1.0.14",
+  "version": "1.0.15",
   "description": "Real-time team messaging, 1:1 & group conversations, file sharing, and WebRTC audio/video calls with screen sharing",
   "author": "FynnCloud",
   "category": "collaboration",
@@ -12,7 +12,7 @@
     "fynncloud": ">=1.0.0 <2.0.0"
   },
   "runtime": {
-    "image": "ghcr.io/fynncloudproject/app-talk:1.0.14@sha256:483f6ffec69d3b1f255cf90233e2bf41ba5aad32ff7fb508c9f51d9be2b82bac",
+    "image": "ghcr.io/fynncloudproject/app-talk:1.0.15",
     "port": 8080,
     "architectures": [
       "amd64",
@@ -55,11 +55,13 @@
     },
     "ai_tools": {
       "endpoint": "/api/ai/tools",
+      "context_hint": "When viewing /channels/<uuid> or /direct/<uuid>, extract <uuid> as room_id.",
       "tools": [
         {
           "name": "list_rooms",
           "description": "List the user's Talk channels, direct messages, Note to self, and unread message counts.",
           "side_effect": "read",
+          "status_label": "Checking your Talk conversations…",
           "parameters": {
             "type": "object",
             "properties": {
@@ -88,6 +90,7 @@
           "name": "get_messages",
           "description": "Read recent messages, pinned messages, polls, or a specific thread in a Talk channel or direct message.",
           "side_effect": "read",
+          "status_label": "Reading Talk messages…",
           "parameters": {
             "type": "object",
             "properties": {
@@ -119,23 +122,36 @@
           "description": "Send a chat message or thread reply in a Talk channel or direct message on the user's behalf.",
           "side_effect": "write",
           "requires_confirmation": true,
+          "status_label": "Preparing Talk message for approval…",
+          "confirmation_title": "Send message in Talk",
+          "confirm_label": "Send message",
+          "confirmation_fields": [
+            "room_name",
+            "room_id",
+            "content",
+            "thread_root_id"
+          ],
           "parameters": {
             "type": "object",
             "properties": {
               "room_id": {
                 "type": "string",
+                "label": "Room",
                 "description": "UUID of the target Talk room."
               },
               "room_name": {
                 "type": "string",
+                "label": "Destination",
                 "description": "Target channel or DM display name (used if room_id is omitted)."
               },
               "content": {
                 "type": "string",
+                "label": "Message",
                 "description": "The text message to post."
               },
               "thread_root_id": {
                 "type": "string",
+                "label": "Thread",
                 "description": "Optional root message UUID to reply inside a thread."
               }
             },
@@ -149,23 +165,38 @@
           "description": "Create a poll with 2-10 options in a Talk channel or direct message.",
           "side_effect": "write",
           "requires_confirmation": true,
+          "status_label": "Preparing Talk poll for approval…",
+          "confirmation_title": "Create poll in Talk",
+          "confirm_label": "Create poll",
+          "confirmation_fields": [
+            "room_name",
+            "room_id",
+            "question",
+            "options",
+            "max_votes",
+            "is_anonymous"
+          ],
           "parameters": {
             "type": "object",
             "properties": {
               "room_id": {
                 "type": "string",
+                "label": "Room",
                 "description": "UUID of the target Talk room."
               },
               "room_name": {
                 "type": "string",
+                "label": "Destination",
                 "description": "Target channel or DM display name (used if room_id is omitted)."
               },
               "question": {
                 "type": "string",
+                "label": "Question",
                 "description": "The poll question."
               },
               "options": {
                 "type": "array",
+                "label": "Options",
                 "description": "List of 2 to 10 poll option labels.",
                 "items": {
                   "type": "string"
@@ -173,10 +204,12 @@
               },
               "max_votes": {
                 "type": "integer",
+                "label": "Max votes",
                 "description": "Maximum choices per voter (default 1; 0 allows unlimited choices)."
               },
               "is_anonymous": {
                 "type": "boolean",
+                "label": "Anonymous",
                 "description": "Whether votes should be anonymous (default false)."
               }
             },
@@ -202,7 +235,8 @@
     "notifications:send",
     "realtime:push",
     "media:capture",
-    "rtc:rooms"
+    "rtc:rooms",
+    "network:egress"
   ],
   "integrations": [
     {
@@ -233,5 +267,45 @@
         "https://push.fynncloud.ch/v1/push"
       ]
     }
+  },
+  "notifications": {
+    "topics": [
+      {
+        "id": "direct_messages",
+        "label": "Direct messages",
+        "description": "New 1:1 messages in Talk",
+        "default_level": "all",
+        "default_email": "away",
+        "email_supported": true,
+        "inbox": true
+      },
+      {
+        "id": "mentions",
+        "label": "Mentions & replies",
+        "description": "Direct @mentions, @all pings, and replies to your messages",
+        "default_level": "all",
+        "default_email": "away",
+        "email_supported": true,
+        "inbox": true
+      },
+      {
+        "id": "channel_messages",
+        "label": "Channel messages",
+        "description": "New messages in channels set to all notifications",
+        "default_level": "all",
+        "default_email": "off",
+        "email_supported": true,
+        "inbox": true
+      },
+      {
+        "id": "calls",
+        "label": "Calls & meetings",
+        "description": "Incoming audio/video calls and channel meeting alerts",
+        "default_level": "all",
+        "default_email": "off",
+        "email_supported": false,
+        "inbox": false
+      }
+    ]
   }
 }

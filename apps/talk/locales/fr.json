@@ -37,5 +37,25 @@
         }
       }
     }
+  },
+  "notifications": {
+    "topics": {
+      "direct_messages": {
+        "label": "Messages directs",
+        "description": "Nouveaux messages privés dans Talk"
+      },
+      "mentions": {
+        "label": "Mentions et réponses",
+        "description": "@mentions directes, notifications @all et réponses à vos messages"
+      },
+      "channel_messages": {
+        "label": "Messages de salon",
+        "description": "Nouveaux messages dans les salons avec toutes les notifications"
+      },
+      "calls": {
+        "label": "Appels et réunions",
+        "description": "Appels audio/vidéo entrants et alertes de réunion de salon"
+      }
+    }
   }
 }
