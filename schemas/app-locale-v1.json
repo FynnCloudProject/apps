@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://apps.fynncloud.ch/schemas/app-locale-v1.json",
+  "title": "FynnCloud App Locale Bundle (v1)",
+  "description": "Localized labels for host-rendered FynnCloud app hooks and notification topics.",
+  "type": "object",
+  "additionalProperties": false,
+  "minProperties": 1,
+  "properties": {
+    "hooks": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "file_actions": {
+          "type": "object",
+          "description": "Translations keyed by hooks.file_actions[].id.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "label"
+            ],
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              }
+            }
+          }
+        },
+        "new_file": {
+          "type": "object",
+          "description": "Translations keyed by hooks.new_file[].id.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "default_filename": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            }
+          }
+        },
+        "search": {
+          "type": "object",
+          "description": "Localized display label for hooks.search.",
+          "additionalProperties": false,
+          "required": [
+            "label"
+          ],
+          "properties": {
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          }
+        },
+        "ai_tools": {
+          "type": "object",
+          "description": "Translations keyed by hooks.ai_tools.tools[].name.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "status_label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "confirmation_title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "confirm_label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 48
+              },
+              "field_labels": {
+                "type": "object",
+                "description": "Localized confirmation preview field labels keyed by tool parameter name.",
+                "additionalProperties": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 48
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "notifications": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "topics": {
+          "type": "object",
+          "description": "Translations keyed by notifications.topics[].id.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
