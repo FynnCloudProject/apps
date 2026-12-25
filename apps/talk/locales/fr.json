@@ -1,0 +1,41 @@
+{
+  "hooks": {
+    "file_actions": {
+      "share-in-talk": {
+        "label": "Partager dans Talk"
+      }
+    },
+    "ai_tools": {
+      "list_rooms": {
+        "status_label": "Consultation de vos conversations Talk…"
+      },
+      "get_messages": {
+        "status_label": "Lecture des messages Talk…"
+      },
+      "send_message": {
+        "status_label": "Préparation du message Talk pour validation…",
+        "confirmation_title": "Envoyer un message dans Talk",
+        "confirm_label": "Envoyer le message",
+        "field_labels": {
+          "room_id": "Salon",
+          "room_name": "Destination",
+          "content": "Message",
+          "thread_root_id": "Fil"
+        }
+      },
+      "create_poll": {
+        "status_label": "Préparation du sondage Talk pour validation…",
+        "confirmation_title": "Créer un sondage dans Talk",
+        "confirm_label": "Créer le sondage",
+        "field_labels": {
+          "room_id": "Salon",
+          "room_name": "Destination",
+          "question": "Question",
+          "options": "Options",
+          "max_votes": "Votes max.",
+          "is_anonymous": "Anonyme"
+        }
+      }
+    }
+  }
+}
