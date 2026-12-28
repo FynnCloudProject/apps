@@ -54,7 +54,8 @@
     "files:all:write",
     "users:events",
     "notifications:send",
-    "realtime:push"
+    "realtime:push",
+    "presence:write"
   ],
   "integrations": [
     {
