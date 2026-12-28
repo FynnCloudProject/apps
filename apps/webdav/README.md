@@ -1,6 +1,8 @@
 # WebDAV
 
-Mount your FynnCloud storage as a network drive in macOS Finder, Windows Explorer, Cyberduck, rclone, or any other WebDAV client.
+Headless WebDAV service for mounting your FynnCloud storage as a network drive in macOS Finder, Windows Explorer, Cyberduck, rclone, or any other WebDAV client.
+
+*(WebDAV runs in the background without an App Switcher entry—connect directly using a WebDAV client below.)*
 
 ## Connecting
 
