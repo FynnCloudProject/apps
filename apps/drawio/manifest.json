@@ -37,7 +37,6 @@
           "drawio.xml",
           "drawio.svg",
           "drawio.png",
-          "xml",
           "diagram"
         ],
         "icon": "simple-icons:diagramsdotnet",
