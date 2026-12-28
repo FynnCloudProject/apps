@@ -65,6 +65,7 @@
           "name": "list_mailboxes",
           "description": "List the user's connected email accounts, folders/mailboxes, tags, and unread counts.",
           "side_effect": "read",
+          "status_label": "Checking your mailboxes…",
           "parameters": {
             "type": "object",
             "properties": {
@@ -79,6 +80,7 @@
           "name": "search_emails",
           "description": "Search and list emails across the user's mailboxes by keyword, sender, folder, tag, unread, starred, or attachment status.",
           "side_effect": "read",
+          "status_label": "Searching your emails…",
           "parameters": {
             "type": "object",
             "properties": {
@@ -117,6 +119,7 @@
           "name": "get_email_thread",
           "description": "Read the full content, headers, attachments, and calendar invites of a specific email message or its entire conversation thread.",
           "side_effect": "read",
+          "status_label": "Reading email thread…",
           "parameters": {
             "type": "object",
             "properties": {
@@ -136,15 +139,26 @@
           "description": "Save a new email draft or reply draft in the user's Mail account without sending it.",
           "side_effect": "write",
           "requires_confirmation": true,
+          "status_label": "Preparing email draft for approval…",
+          "confirmation_title": "Save email draft",
+          "confirm_label": "Save draft",
+          "confirmation_fields": [
+            "to",
+            "cc",
+            "subject",
+            "body"
+          ],
           "parameters": {
             "type": "object",
             "properties": {
               "account_id": {
                 "type": "string",
+                "label": "Account",
                 "description": "Optional email account UUID (defaults to the user's primary account)."
               },
               "to": {
                 "type": "array",
+                "label": "To",
                 "description": "Recipient email addresses.",
                 "items": {
                   "type": "string"
@@ -152,6 +166,7 @@
               },
               "cc": {
                 "type": "array",
+                "label": "CC",
                 "description": "Optional CC recipient email addresses.",
                 "items": {
                   "type": "string"
@@ -159,14 +174,17 @@
               },
               "subject": {
                 "type": "string",
+                "label": "Subject",
                 "description": "Email subject line."
               },
               "body": {
                 "type": "string",
+                "label": "Message",
                 "description": "Plain-text or Markdown email body."
               },
               "reply_to_message_id": {
                 "type": "string",
+                "label": "Reply to",
                 "description": "Optional UUID of an email being replied to."
               }
             },
@@ -182,15 +200,26 @@
           "description": "Send an email or reply on the user's behalf via their configured SMTP account.",
           "side_effect": "write",
           "requires_confirmation": true,
+          "status_label": "Preparing email for approval…",
+          "confirmation_title": "Send email",
+          "confirm_label": "Send email",
+          "confirmation_fields": [
+            "to",
+            "cc",
+            "subject",
+            "body"
+          ],
           "parameters": {
             "type": "object",
             "properties": {
               "account_id": {
                 "type": "string",
+                "label": "Account",
                 "description": "Optional email account UUID (defaults to the user's primary account)."
               },
               "to": {
                 "type": "array",
+                "label": "To",
                 "description": "Recipient email addresses.",
                 "items": {
                   "type": "string"
@@ -198,6 +227,7 @@
               },
               "cc": {
                 "type": "array",
+                "label": "CC",
                 "description": "Optional CC recipient email addresses.",
                 "items": {
                   "type": "string"
@@ -205,14 +235,17 @@
               },
               "subject": {
                 "type": "string",
+                "label": "Subject",
                 "description": "Email subject line."
               },
               "body": {
                 "type": "string",
+                "label": "Message",
                 "description": "Email body text."
               },
               "reply_to_message_id": {
                 "type": "string",
+                "label": "Reply to",
                 "description": "Optional UUID of an email being replied to for threading."
               }
             },
@@ -228,11 +261,19 @@
           "description": "Update email state: mark read/unread, star/unstar, archive, move to trash, or mark as junk.",
           "side_effect": "write",
           "requires_confirmation": true,
+          "status_label": "Preparing email changes for approval…",
+          "confirmation_title": "Update emails",
+          "confirm_label": "Apply changes",
+          "confirmation_fields": [
+            "action",
+            "message_ids"
+          ],
           "parameters": {
             "type": "object",
             "properties": {
               "message_ids": {
                 "type": "array",
+                "label": "Messages",
                 "description": "List of message UUIDs to update.",
                 "items": {
                   "type": "string"
@@ -240,6 +281,7 @@
               },
               "action": {
                 "type": "string",
+                "label": "Action",
                 "description": "Triage action to perform.",
                 "enum": [
                   "mark_read",
@@ -269,7 +311,8 @@
     "storage:app",
     "users:events",
     "notifications:send",
-    "realtime:push"
+    "realtime:push",
+    "network:egress"
   ],
   "integrations": [
     {
