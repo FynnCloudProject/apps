@@ -8,4 +8,4 @@ Shared calendars, recurring events, invitations, and `.ics` import/export for Fy
 - Personal and shared calendars with custom colors and user or group read/write permissions.
 - Daily, weekly, monthly, and yearly recurring events with single-occurrence edits and deletions.
 - Attendee invitations with attendance responses, reminders, and optional Talk meeting links.
-- Import and export `.ics` files, open them from FynnCloud Files, and find events with Unified Search.
+- Import and export `.ics` files, open them directly from FynnCloud Files (**Open in Calendar**), and find events with Unified Search.
